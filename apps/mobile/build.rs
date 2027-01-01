@@ -49,7 +49,7 @@ fn ios() {
     cc::Build::new()
         .files(["ios/MicCapture.m", "ios/Scan.m"])
         .flag("-fobjc-arc")
-        // 申请麦克风权限和连接音频节点用的是旧接口，对应的新接口要 iOS 17 或 iOS 27 才有。
+        // 申请麦克风权限和连接音频节点用的是旧接口，支持的各个系统版本上都能用。
         .flag("-Wno-deprecated-declarations")
         .compile("ch_native");
     for framework in ["AVFAudio", "AVFoundation", "Foundation", "UIKit"] {

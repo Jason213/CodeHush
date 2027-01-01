@@ -127,7 +127,7 @@ mod platform {
 
     /// 系统是否把这次录音静音了：来电，或别的应用优先占用了麦克风。这时读到的全是 0，读取本身不报错。
     ///
-    /// Android 10 之前没有这个接口，抛出的异常清掉后按没有静音处理。
+    /// 查不到时按没有静音处理，抛出的异常要清掉，免得影响后面的调用。
     fn silenced(env: &mut JNIEnv<'_>, recorder: &JObject<'_>) -> bool {
         let answer = env
             .call_method(

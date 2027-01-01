@@ -21,6 +21,7 @@
   "appearance": "system",
   "ios": {
     "infoPlist": {
+      "MinimumOSVersion": "18.0",
       "CFBundleDevelopmentRegion": "zh-Hans",
       "CFBundleLocalizations": [
         "zh-Hans"
@@ -37,6 +38,7 @@
     }
   },
   "android": {
+    "minSdk": 29,
     "allowBackup": false,
     "permissions": [
       "com.vivo.abe.permission.launcher.notification.num",
