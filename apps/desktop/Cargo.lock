@@ -340,11 +340,11 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "ch-audio"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "ch-channel"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -361,7 +361,7 @@ dependencies = [
 
 [[package]]
 name = "ch-client"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ch-audio",
  "ch-channel",
@@ -375,7 +375,7 @@ dependencies = [
 
 [[package]]
 name = "ch-desktop"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ch-client",
  "ch-proto",
@@ -386,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "ch-proto"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",

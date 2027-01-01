@@ -179,11 +179,11 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "ch-audio"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "ch-channel"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "ch-relay",
@@ -202,7 +202,7 @@ dependencies = [
 
 [[package]]
 name = "ch-client"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ch-audio",
  "ch-channel",
@@ -219,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "ch-cmux"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -230,7 +230,7 @@ dependencies = [
 
 [[package]]
 name = "ch-host"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "ch-audio",
@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "ch-macos"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cc",
  "thiserror",
@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "ch-proto"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "ch-relay"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ch-channel",
  "futures-util",

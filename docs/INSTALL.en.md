@@ -15,8 +15,8 @@ The app's interface is in Simplified Chinese only for now, so this guide shows e
    The package is not notarized by Apple, so macOS blocks it the first time. Open System Settings > Privacy & Security and click Open Anyway. You can also install it from a terminal; replace the file name with the one you downloaded:
 
    ```sh
-   xattr -c CodeHush-0.1.0-macos.pkg
-   sudo installer -pkg CodeHush-0.1.0-macos.pkg -target /
+   xattr -c CodeHush-1.0.0-macos.pkg
+   sudo installer -pkg CodeHush-1.0.0-macos.pkg -target /
    ```
 
 2. **Phone**: on Android, download and install `CodeHush-…-android-arm64.apk`. The iPhone package, `CodeHush-…-ios-unsigned.ipa`, is not signed, so sign it with your own Apple account before installing it. If you would rather not, use the web version described below.

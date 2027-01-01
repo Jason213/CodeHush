@@ -1,7 +1,7 @@
 [package]
 name = "ch-mac"
 description = "轻码的 Mac 菜单栏应用：nsh 原生界面，逻辑来自 crates/"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 publish = false
 license = "GPL-3.0-only"
