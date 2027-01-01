@@ -1,0 +1,8 @@
+{
+  "kind": "request",
+  "id": 33,
+  "request": {
+    "type": "micTalk",
+    "phase": "begin"
+  }
+}

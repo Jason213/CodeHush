@@ -1,0 +1,10 @@
+{
+  "kind": "request",
+  "id": 22,
+  "request": {
+    "type": "sendKey",
+    "surfaceId": "S1",
+    "workspaceId": "W1",
+    "key": "up"
+  }
+}

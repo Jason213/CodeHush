@@ -1,0 +1,26 @@
+{
+  "name": "轻码会话",
+  "id": "com.codehush.next.desktop",
+  "version": "0.1.0",
+  "build": 1,
+  "icon": "icon.svg",
+  "rust": ".",
+  "root": "App",
+  "theme": "theme.json",
+  "features": [
+    "svg"
+  ],
+  "appearance": "system",
+  "macos": {
+    "assets": [
+      "THIRD-PARTY-NOTICES.md"
+    ],
+    "infoPlist": {
+      "CFBundleDevelopmentRegion": "zh-Hans",
+      "CFBundleLocalizations": [
+        "zh-Hans"
+      ],
+      "NSLocalNetworkUsageDescription": "用于在同一个 Wi-Fi 下直接连接运行 cmux 的 Mac"
+    }
+  }
+}

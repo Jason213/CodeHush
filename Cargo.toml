@@ -1,0 +1,46 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+license = "GPL-3.0-only"
+repository = "https://github.com/Jason213/CodeHush"
+
+[workspace.dependencies]
+ch-proto = { path = "crates/ch-proto" }
+ch-channel = { path = "crates/ch-channel" }
+ch-cmux = { path = "crates/ch-cmux" }
+ch-client = { path = "crates/ch-client" }
+
+tokio = { version = "1", features = ["net", "io-util", "time", "sync", "rt-multi-thread", "macros", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tempfile = "3"
+snow = "0.10"
+unicode-segmentation = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio-tungstenite = "0.29"
+if-addrs = "0.13"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+# 网页版的锁屏提醒：内容加密和签名、发到浏览器的推送服务。
+# 不用 web-push-native 自带的签名：它依赖的库和 nsh 的依赖版本冲突，三个应用会编译不了。
+web-push-native = { version = "0.6", default-features = false }
+p256 = { version = "0.14", features = ["ecdsa"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

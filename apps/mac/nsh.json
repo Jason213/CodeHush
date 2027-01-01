@@ -1,0 +1,21 @@
+{
+  "name": "轻码",
+  "id": "com.codehush.next.mac",
+  "version": "0.1.0",
+  "build": 1,
+  "icon": "icon.svg",
+  "rust": ".",
+  "root": "App",
+  "theme": "theme.json",
+  "features": [
+    "svg"
+  ],
+  "appearance": "system",
+  "macos": {
+    "activationPolicy": "accessory",
+    "assets": [
+      "THIRD-PARTY-NOTICES.md",
+      "web"
+    ]
+  }
+}

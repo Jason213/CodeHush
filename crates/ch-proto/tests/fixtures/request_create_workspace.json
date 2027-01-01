@@ -1,0 +1,13 @@
+{
+  "kind": "request",
+  "id": 22,
+  "request": {
+    "type": "createSession",
+    "place": {
+      "kind": "newWorkspace",
+      "directory": "~/work/export",
+      "title": "导出改造"
+    },
+    "launch": "claudeCode"
+  }
+}

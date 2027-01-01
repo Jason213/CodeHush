@@ -1,0 +1,23 @@
+[package]
+name = "ch-cmux"
+description = "cmux 本地接口客户端、事件流与会话目录，只在 Mac 上使用"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# 给其他 crate 的测试提供假 cmux。
+testing = ["dep:tempfile"]
+
+[dependencies]
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tempfile = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true

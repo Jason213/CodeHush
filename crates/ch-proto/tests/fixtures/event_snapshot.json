@@ -1,0 +1,10 @@
+{
+  "kind": "event",
+  "event": {
+    "type": "snapshot",
+    "revision": 13,
+    "cmuxAvailable": false,
+    "inputAllowed": false,
+    "workspaces": []
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "kind": "response",
+  "id": 21,
+  "response": {
+    "type": "created",
+    "workspaceId": "W1",
+    "surfaceId": "S9"
+  }
+}

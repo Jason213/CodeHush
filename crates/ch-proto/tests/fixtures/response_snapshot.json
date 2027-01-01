@@ -1,0 +1,48 @@
+{
+  "kind": "response",
+  "id": 1,
+  "response": {
+    "type": "snapshot",
+    "revision": 12,
+    "cmuxAvailable": true,
+    "inputAllowed": true,
+    "workspaces": [
+      {
+        "id": "W1",
+        "title": "接口限流改造",
+        "sessions": [
+          {
+            "surfaceId": "S1",
+            "workspaceId": "W1",
+            "title": "Claude Code",
+            "isAgent": true,
+            "agent": "claudeCode",
+            "state": "waitingForUser"
+          },
+          {
+            "surfaceId": "S2",
+            "workspaceId": "W1",
+            "title": "Codex",
+            "isAgent": true,
+            "state": "waitingForUser",
+            "question": true
+          }
+        ],
+        "directory": "/work/rate-limit"
+      },
+      {
+        "id": "W2",
+        "title": "日志排查",
+        "sessions": [
+          {
+            "surfaceId": "S3",
+            "workspaceId": "W2",
+            "title": "终端",
+            "isAgent": false,
+            "state": "unknown"
+          }
+        ]
+      }
+    ]
+  }
+}

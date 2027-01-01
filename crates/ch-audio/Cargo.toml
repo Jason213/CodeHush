@@ -1,0 +1,9 @@
+[package]
+name = "ch-audio"
+description = "轻码的音频帧、电平、轻声增强和播放缓冲"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true

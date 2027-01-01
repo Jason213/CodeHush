@@ -1,0 +1,15 @@
+[package]
+name = "ch-macos"
+description = "轻码在 macOS 上的原生能力：写入虚拟麦克风、向焦点窗口发键、权限检查、阻止休眠"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[build-dependencies]
+cc = "1"

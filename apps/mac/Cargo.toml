@@ -1,0 +1,28 @@
+[package]
+name = "ch-mac"
+description = "轻码的 Mac 菜单栏应用：nsh 原生界面，逻辑来自 crates/"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+repository = "https://github.com/Jason213/CodeHush"
+
+# 独立的工作区：nsh 的依赖不进入核心工作区的 Cargo.lock。
+[workspace]
+
+[dependencies]
+ch-host = { path = "../../crates/ch-host" }
+ch-cmux = { path = "../../crates/ch-cmux" }
+ch-channel = { path = "../../crates/ch-channel" }
+# macOS 上的原生能力：写入虚拟麦克风、向焦点窗口发键。
+ch-macos = { path = "../../crates/ch-macos" }
+# 与全局 nsh 命令行的版本保持一致。
+# svg：菜单栏图标是矢量图，系统才会按菜单栏的文字色绘制。
+nsh-core = { version = "=0.11.0", features = ["svg"] }
+nsh-base = "=0.11.0"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+qrcode = { version = "0.14", default-features = false }
+base64 = "0.22"
+
+[dev-dependencies]
+rqrr = "0.9"

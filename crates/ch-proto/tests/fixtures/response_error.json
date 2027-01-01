@@ -1,0 +1,9 @@
+{
+  "kind": "response",
+  "id": 8,
+  "response": {
+    "type": "error",
+    "code": "sessionNotFound",
+    "message": "会话已关闭"
+  }
+}

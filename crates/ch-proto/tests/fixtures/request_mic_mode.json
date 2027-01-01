@@ -1,0 +1,8 @@
+{
+  "kind": "request",
+  "id": 35,
+  "request": {
+    "type": "micMode",
+    "continuous": true
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "kind": "event",
+  "event": {
+    "type": "micEnded",
+    "reason": "takenOver"
+  }
+}

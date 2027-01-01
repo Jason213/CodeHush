@@ -1,0 +1,9 @@
+#!/bin/bash
+
+# 替登录的用户打开轻码会话。这一步失败不影响已经装好的文件。
+
+user="$(stat -f %Su /dev/console)"
+if [[ "$user" != root ]]; then
+    launchctl asuser "$(id -u "$user")" sudo -u "$user" open "/Applications/轻码会话.app"
+fi
+exit 0

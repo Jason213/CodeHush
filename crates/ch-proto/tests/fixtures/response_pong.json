@@ -1,0 +1,7 @@
+{
+  "kind": "response",
+  "id": 9,
+  "response": {
+    "type": "pong"
+  }
+}

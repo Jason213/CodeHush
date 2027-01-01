@@ -1,0 +1,10 @@
+{
+  "kind": "response",
+  "id": 2,
+  "response": {
+    "type": "terminal",
+    "surfaceId": "S1",
+    "text": "❯ cat\n你好",
+    "more": false
+  }
+}

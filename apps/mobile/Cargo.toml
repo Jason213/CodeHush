@@ -1,0 +1,63 @@
+[package]
+name = "ch-mobile"
+description = "轻码的手机应用(iOS、Android)和网页版：nsh 界面，逻辑来自 crates/"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+repository = "https://github.com/Jason213/CodeHush"
+
+# 独立的工作区：nsh 的依赖不进入核心工作区的 Cargo.lock。
+[workspace]
+
+[dependencies]
+ch-channel = { path = "../../crates/ch-channel" }
+ch-client = { path = "../../crates/ch-client" }
+ch-proto = { path = "../../crates/ch-proto" }
+# 与全局 nsh 命令行的版本保持一致。
+# svg：界面里的线条图标。
+nsh-core = { version = "=0.11.0", features = ["svg"] }
+nsh-base = "=0.11.0"
+tokio = { version = "1", features = ["sync", "macros"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+
+# 网页版。wasm-bindgen 要和 `scripts/build_web.sh` 里命令行工具的版本一致。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.129"
+wasm-bindgen-futures = "0.4"
+getrandom = "0.4"
+quircs = "0.10"
+
+# 与全局 nsh 命令行的版本保持一致。默认特性会带进 JS 引擎，界面全部用 Rust 写，不需要。
+[target.'cfg(target_os = "android")'.dependencies]
+nsh-platform-android = { version = "=0.11.0", default-features = false }
+log = "0.4"
+
+# 从相机画面里解出二维码。iOS 用系统自带的识别。
+quircs = "0.10"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+nsh-platform-ios = { version = "=0.11.0", default-features = false }
+objc2 = "0.6.5"
+# 后台刷新。
+block2 = "0.6"
+dispatch2 = "0.3"
+log = "0.4"
+objc2-background-tasks = "0.3.2"
+objc2-foundation = "0.3.2"
+
+[dev-dependencies]
+qrcode = { version = "0.14", default-features = false }
+quircs = "0.10"
+
+[build-dependencies]
+cc = "1"
+
+# Android 的前台服务：用户打开“后台接收”后用它保持与 Mac 的连接。
+[package.metadata.nsh.android]
+# RECORD_AUDIO：麦克风模式的采集，第一次按住说话时向用户申请。CAMERA：扫码配对，第一次扫码时申请。
+permissions = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "RECORD_AUDIO", "CAMERA"]
+application = ['<service android:name="com.codehush.next.mobile.LinkService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="用户开启后台接收时，保持与自己电脑的连接并更新待确认提醒，无服务端推送。"/></service>', '<activity android:name="com.codehush.next.mobile.ScanActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"/>']
+libraries = ["target/native.jar"]

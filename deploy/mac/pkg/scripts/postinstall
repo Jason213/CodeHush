@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# 让系统加载虚拟麦克风驱动，再替登录的用户打开轻码。这些步骤失败不影响已经装好的文件。
+
+# 系统会自动重启它，声音会中断一下。
+killall -9 coreaudiod
+
+user="$(stat -f %Su /dev/console)"
+if [[ "$user" != root ]]; then
+    launchctl asuser "$(id -u "$user")" sudo -u "$user" open "/Applications/轻码.app"
+fi
+exit 0

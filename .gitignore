@@ -1,0 +1,9 @@
+target/
+.nsh/
+dist/
+.DS_Store
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+scripts/local.env

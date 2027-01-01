@@ -1,0 +1,7 @@
+{
+  "kind": "request",
+  "id": 9,
+  "request": {
+    "type": "ping"
+  }
+}

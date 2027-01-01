@@ -1,0 +1,47 @@
+[package]
+name = "ch-host"
+description = "Mac 端服务：把加密通道上的请求接到 cmux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ch-proto.workspace = true
+ch-channel.workspace = true
+ch-cmux.workspace = true
+ch-audio = { path = "../ch-audio" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+if-addrs.workspace = true
+# 网页版的网页服务。
+hyper.workspace = true
+hyper-util.workspace = true
+http-body-util.workspace = true
+tokio-tungstenite.workspace = true
+web-push-native.workspace = true
+p256.workspace = true
+ureq.workspace = true
+base64.workspace = true
+
+[features]
+# 测试用的麦克风替身，供手机端的测试和演示主机使用。
+testing = []
+
+[dev-dependencies]
+ch-cmux = { workspace = true, features = ["testing"] }
+ch-client.workspace = true
+ch-relay = { path = "../ch-relay" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[[test]]
+name = "mic"
+required-features = ["testing"]
+
+[[example]]
+name = "demo_host"
+required-features = ["testing"]

@@ -1,0 +1,12 @@
+{
+  "kind": "request",
+  "id": 21,
+  "request": {
+    "type": "createSession",
+    "place": {
+      "kind": "workspace",
+      "workspaceId": "W1"
+    },
+    "launch": "codex"
+  }
+}

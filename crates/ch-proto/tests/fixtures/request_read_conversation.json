@@ -1,0 +1,9 @@
+{
+  "kind": "request",
+  "id": 11,
+  "request": {
+    "type": "readConversation",
+    "surfaceId": "S1",
+    "before": 4096
+  }
+}

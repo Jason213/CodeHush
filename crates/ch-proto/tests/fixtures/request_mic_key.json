@@ -1,0 +1,8 @@
+{
+  "kind": "request",
+  "id": 34,
+  "request": {
+    "type": "micKey",
+    "key": "shiftReturn"
+  }
+}

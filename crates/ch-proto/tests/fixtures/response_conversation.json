@@ -1,0 +1,28 @@
+{
+  "kind": "response",
+  "id": 11,
+  "response": {
+    "type": "conversation",
+    "surfaceId": "S1",
+    "available": true,
+    "items": [
+      {
+        "id": "120:0",
+        "speaker": "user",
+        "text": "把限流阈值改成按账号配置",
+        "images": ["120:1"]
+      },
+      {
+        "id": "260:0",
+        "speaker": "assistant",
+        "text": "已改为读取账号配置。"
+      },
+      {
+        "id": "260:1",
+        "speaker": "tool",
+        "text": "编辑 rate_limit.php"
+      }
+    ],
+    "nextBefore": 120
+  }
+}

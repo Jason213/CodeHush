@@ -1,0 +1,8 @@
+{
+  "kind": "event",
+  "event": {
+    "type": "micState",
+    "talking": true,
+    "demand": false
+  }
+}

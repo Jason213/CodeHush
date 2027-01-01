@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<style>
+:root { color-scheme: light dark; }
+body { font: 13px/1.6 -apple-system, sans-serif; margin: 4px 8px; }
+h2 { font-size: 17px; line-height: 1.4; margin: 0 0 8px; }
+p, ul, ol { margin: 0 0 12px; }
+ul, ol { padding-left: 20px; }
+li { margin-bottom: 8px; }
+pre { font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; margin: 4px 0 0; }
+</style>
+<h2>轻码已经打开，图标在菜单栏右侧</h2>
+<p>没看到图标时，到“应用程序”里打开轻码。</p>
+<ol>
+<li><b>配对</b>：点菜单栏图标，选“配对手机…”，用手机上的轻码扫码。</li>
+<li><b>当麦克风用</b>：在“系统设置 &gt; 隐私与安全性 &gt; 辅助功能”里允许轻码；听写软件的输入设备选“轻码”，快捷键设成和轻码主窗口里的一致。</li>
+<li><b>看 cmux 会话</b>：在 cmux 的终端里执行
+<pre>cmux config set automation.socketControlMode automation
+cmux hooks setup</pre></li>
+</ol>
+</html>

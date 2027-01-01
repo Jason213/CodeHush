@@ -1,0 +1,9 @@
+{
+  "kind": "request",
+  "id": 2,
+  "request": {
+    "type": "readTerminal",
+    "surfaceId": "S1",
+    "lines": 200
+  }
+}

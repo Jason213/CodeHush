@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>轻码</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="14.0"/>
+        </allowed-os-versions>
+    </volume-check>
+    <!-- 应用图标，放在窗口左下角。深色外观要单独声明，否则不显示。 -->
+    <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <background-darkAqua file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <choices-outline>
+        <line choice="default"/>
+    </choices-outline>
+    <choice id="default" title="轻码">
+        <!-- 驱动在前：装应用的收尾脚本会重启音频服务，那时驱动要已经就位。 -->
+        <pkg-ref id="com.codehush.virtual-mic-driver"/>
+        <pkg-ref id="com.codehush.next.mac"/>
+    </choice>
+    <pkg-ref id="com.codehush.virtual-mic-driver">driver.pkg</pkg-ref>
+    <pkg-ref id="com.codehush.next.mac">app.pkg</pkg-ref>
+</installer-gui-script>

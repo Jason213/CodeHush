@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# 安装前退出正在运行的轻码会话，装完打开的就是新版。
+
+APP="^/Applications/轻码会话.app/Contents/MacOS/App"
+pkill -f "$APP"
+for _ in $(seq 1 25); do
+    pgrep -f "$APP" >/dev/null || exit 0
+    sleep 0.2
+done
+pkill -KILL -f "$APP"
+exit 0

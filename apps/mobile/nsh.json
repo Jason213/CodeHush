@@ -1,0 +1,55 @@
+{
+  "name": "轻码",
+  "id": "com.codehush.next.mobile",
+  "version": "0.1.0",
+  "build": 1,
+  "icon": {
+    "ios": "icon.svg",
+    "web": "icon.svg",
+    "android": {
+      "foreground": "icon-foreground.png",
+      "background": "#057061",
+      "monochrome": "icon-monochrome.png"
+    }
+  },
+  "rust": ".",
+  "root": "App",
+  "theme": "theme.json",
+  "features": [
+    "svg"
+  ],
+  "appearance": "system",
+  "ios": {
+    "infoPlist": {
+      "CFBundleDevelopmentRegion": "zh-Hans",
+      "CFBundleLocalizations": [
+        "zh-Hans"
+      ],
+      "UIBackgroundModes": [
+        "fetch"
+      ],
+      "BGTaskSchedulerPermittedIdentifiers": [
+        "com.codehush.next.mobile.refresh"
+      ],
+      "NSLocalNetworkUsageDescription": "用于在同一个 Wi-Fi 下直接连接你的 Mac",
+      "NSCameraUsageDescription": "用于扫描 Mac 上显示的配对二维码，画面只在手机上识别，不保存",
+      "NSMicrophoneUsageDescription": "麦克风模式下把你说的话传到你的 Mac，声音只在手机和 Mac 之间传输，不保存"
+    }
+  },
+  "android": {
+    "allowBackup": false,
+    "permissions": [
+      "com.vivo.abe.permission.launcher.notification.num",
+      "com.vivo.notification.permission.BADGE_ICON",
+      "com.oplus.notification.permission.BADGE_DIGITAL",
+      "com.hihonor.android.launcher.permission.CHANGE_BADGE",
+      "com.huawei.android.launcher.permission.CHANGE_BADGE"
+    ],
+    "queries": [
+      "<provider android:authorities=\"com.vivo.abe.provider.launcher.notification.num\"/>",
+      "<provider android:authorities=\"com.android.badge\"/>",
+      "<provider android:authorities=\"com.hihonor.android.launcher.settings\"/>",
+      "<provider android:authorities=\"com.huawei.android.launcher.settings\"/>"
+    ]
+  }
+}

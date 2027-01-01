@@ -1,0 +1,10 @@
+{
+  "kind": "request",
+  "id": 21,
+  "request": {
+    "type": "sendKey",
+    "surfaceId": "S1",
+    "workspaceId": "W1",
+    "key": "shiftEnter"
+  }
+}

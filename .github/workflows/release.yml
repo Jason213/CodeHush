@@ -1,0 +1,123 @@
+# 推送 v 开头的标签时打各端的安装包并发布；也可以手动运行，只打包不发布，用来检查。
+# 不使用任何 Apple 证书。apk 的签名密钥放在仓库的 Secrets 里，没有配置时只能手动打包检查，不能发布。
+name: 发布
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NSH_VERSION: v0.11.0
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: xcode-27
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - name: 核对标签和版本
+        if: github.ref_type == 'tag'
+        run: |
+          for app in mac desktop mobile; do
+            version="$(jq -r .version "apps/$app/nsh.json")"
+            if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+              echo "::error::标签是 $GITHUB_REF_NAME，apps/$app/nsh.json 里是 $version"
+              exit 1
+            fi
+          done
+      - name: 安装工具
+        run: |
+          rustup target add x86_64-apple-darwin wasm32-unknown-unknown
+          brew install --quiet llvm
+          curl -fsSL "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/install.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: 核心测试
+        run: cargo test --workspace --features ch-host/testing --locked
+      - run: scripts/package.sh mac
+      - run: scripts/package.sh desktop
+      - name: 依赖的许可
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/licenses.py > dist/THIRD-PARTY-LICENSES.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: dist/*
+          if-no-files-found: error
+
+  ios:
+    name: iPhone
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: 安装工具
+        run: |
+          rustup target add aarch64-apple-ios
+          curl -fsSL "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/install.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: scripts/package.sh ios
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: dist/*
+          if-no-files-found: error
+
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: 安装工具
+        run: |
+          rustup target add aarch64-linux-android
+          curl -fsSL "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/install.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: 取出签名密钥
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [[ -n "$KEYSTORE" ]]; then
+            (umask 077; base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/release.keystore")
+            echo "CH_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            echo "::error::没有配置 ANDROID_KEYSTORE。用临时密钥签名的 apk 以后不能覆盖安装，不发布"
+            exit 1
+          fi
+      - run: scripts/package.sh android
+        env:
+          CH_KEYSTORE_ALIAS: codehush
+          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: 发布
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [mac, ios, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: 建立发布页
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "轻码 ${GITHUB_REF_NAME#v}" \
+            --notes-file ../.github/release-notes.md -- *

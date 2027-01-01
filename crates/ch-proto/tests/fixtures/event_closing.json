@@ -1,0 +1,6 @@
+{
+  "kind": "event",
+  "event": {
+    "type": "closing"
+  }
+}

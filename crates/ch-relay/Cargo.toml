@@ -1,0 +1,19 @@
+[package]
+name = "ch-relay"
+description = "轻码中继：只转发端到端加密后的密文帧"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+tokio.workspace = true
+futures-util.workspace = true
+tokio-tungstenite.workspace = true
+uuid.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+ch-channel.workspace = true
