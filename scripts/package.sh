@@ -125,5 +125,7 @@ package_ios() {
     mkdir -p "$DIST"
     "package_$1"
     echo "已生成：$OUTPUT ($(du -h "$OUTPUT" | cut -f1))"
+    # 顺手清一清编译缓存，免得越攒越多。安装包已经打好了，没清成也不算失败。
+    "$ROOT/scripts/clean.sh" --auto || true
     exit
 }

@@ -16,7 +16,7 @@ usage() {
   android  连着的 Android 手机，用数据线或无线调试都可以
   iphone   连着的 iPhone，要有自己的开发证书和描述文件
 
-覆盖安装会保留配对和设置。
+覆盖安装会保留配对和设置。编译缓存攒得太多时，装好以后会清理，见 scripts/clean.sh --help。
 
 本机的设置写在 scripts/local.env 里，它不入库，package.sh 也不读它：
   CH_SIGN_IDENTITY   签名证书的名称或指纹，可用的见 security find-identity -v -p codesigning。
@@ -147,5 +147,7 @@ install_iphone() {
     WORK_DIR="$(mktemp -d)"
     trap 'rm -rf "$WORK_DIR"' EXIT
     "${ACTION[@]}"
+    # 顺手清一清编译缓存，免得越攒越多。应用已经装好了，没清成也不算安装失败。
+    "$ROOT/scripts/clean.sh" --auto || true
     exit
 }

@@ -17,6 +17,14 @@ CXX_aarch64_apple_darwin = "/usr/bin/c++"
 CC_x86_64_apple_darwin = "/usr/bin/cc"
 CXX_x86_64_apple_darwin = "/usr/bin/c++"
 
+# 开发和测试时少留些调试信息：自己的代码出错时仍能看到行号，依赖的不留，编译缓存小一半。
+# 放在这里，核心、三个应用和 nsh 生成的工程就都用得上；不影响安装包。
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 # 网页版：和 nsh 打包时用的开关一致，不经 nsh 也能检查编译。随机数由应用提供，见 apps/mobile/src/platform/web/random.rs。
 [target.wasm32-unknown-unknown]
 rustflags = ["--cfg", 'getrandom_backend="custom"']

@@ -87,6 +87,12 @@ cd apps/mac && nsh run --target macos
 cd apps/mobile && nsh run --target ios      # 或 android
 ```
 
+编译缓存会越攒越多。上面两个脚本做完以后，一共超过 40 GB 就自动清理；也可以自己清：
+
+```sh
+scripts/clean.sh            # 只清开发和测试用的；加 --all 全部清掉
+```
+
 测试：
 
 ```sh

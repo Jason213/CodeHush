@@ -85,6 +85,12 @@ cd apps/mac && nsh run --target macos
 cd apps/mobile && nsh run --target ios      # or android
 ```
 
+The build cache keeps growing. When either script above finishes and the cache is over 40 GB in total, it is cleaned automatically. You can also clean it yourself:
+
+```sh
+scripts/clean.sh            # only what development and tests use; add --all to remove everything
+```
+
 Run the tests:
 
 ```sh
