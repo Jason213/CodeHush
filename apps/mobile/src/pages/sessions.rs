@@ -307,116 +307,178 @@ fn row(row: Row) -> AnyElement {
     }
 }
 
-/// 页面顶部：应用名、新建和设置的入口，下面一行是 Mac 和连接方式。
+/// 页面顶部：应用名、两个入口、连接状态和模式切换。
 fn top() -> impl IntoElement {
+    view().child(when(ui::landscape, top_in_a_row).otherwise(top_stacked))
+}
+
+/// 连不上 Mac 时说明要检查什么。
+fn offline_hint() -> impl IntoElement {
+    when(
+        || matches!(state::link(), Link::MacOffline | Link::RelayUnreachable),
+        || {
+            view().px(px(20.0)).pb_2().child(ui::hint(if platform::WEB {
+                "请确认 Mac 开着、轻码里的网页版没有关掉，并且手机和 Mac 都连上了 Tailscale。"
+            } else {
+                "请确认 Mac 开着并运行轻码。不在同一个 Wi-Fi 时，手机和 Mac 都要连上 Tailscale。"
+            }))
+        },
+    )
+}
+
+/// 竖屏的顶部，从上往下三行：应用名和入口、连接状态、模式切换。
+fn top_stacked() -> impl IntoElement {
     view()
-        .pl(px(20.0))
-        .pr(px(10.0))
-        .pt(px(4.0))
         .child(
             view()
                 .flex_row()
                 .items_center()
-                .child(
-                    view().flex_1().child(
-                        text("轻码")
-                            .text_size(px(34.0))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(move || theme().foreground),
-                    ),
-                )
-                // 新建会话只属于会话模式。
-                .child(when(
-                    || !state::mic_mode(),
-                    || {
-                        ui::icon_button(Icon::Plus, "新建会话", || {
-                            nav::push(nav::Route::Create)
-                        })
-                        .test_id("new-session")
-                    },
-                ))
-                .child(
-                    ui::icon_button(Icon::Gear, "设置", || nav::push(nav::Route::Settings))
-                        .test_id("open-settings"),
-                ),
-        )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .min_h(px(ui::TOUCH))
+                .pl(px(20.0))
                 .pr(px(10.0))
-                .child(ui::live_glyph(
-                    || ui::link_icon(state::link(), state::via()),
-                    20.0,
-                    || ui::link_color(state::link()),
-                ))
-                .child(when(
-                    || state::mac_name().is_some(),
-                    || {
-                        text(|| state::mac_name().unwrap_or_default())
-                            .number_of_lines(1)
-                            .flex_shrink_1()
-                            .text_size(px(15.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(move || theme().foreground)
-                    },
-                ))
-                .child(
-                    view().flex_1().child(
-                        text(|| ui::link_text(state::link(), state::via()))
-                            .number_of_lines(1)
-                            .text_size(px(15.0))
-                            .text_color(|| {
-                                if state::link() == Link::Online {
-                                    theme().muted_foreground
-                                } else {
-                                    ui::link_color(state::link())
-                                }
-                            }),
-                    ),
-                )
-                .child(when(
-                    || matches!(state::link(), Link::MacOffline | Link::RelayUnreachable),
-                    || ui::text_button("重试", ui::mint, state::retry_now),
-                )),
+                .pt(px(4.0))
+                .child(view().flex_1().child(app_name(34.0)))
+                .child(entries()),
         )
+        .child(link_status().px(px(20.0)))
+        .child(offline_hint())
+        // 网页版只有会话。
         .child(when(
-            || matches!(state::link(), Link::MacOffline | Link::RelayUnreachable),
+            || !platform::WEB,
             || {
-                view().pr(px(10.0)).pb_2().child(ui::hint(if platform::WEB {
-                    "请确认 Mac 开着、轻码里的网页版没有关掉，并且手机和 Mac 都连上了 Tailscale。"
-                } else {
-                    "请确认 Mac 开着并运行轻码。不在同一个 Wi-Fi 时，手机和 Mac 都要连上 Tailscale。"
-                }))
+                view().px_4().pb_2().child(
+                    ui::segments()
+                        .child(ui::segment("麦克风", MODE_MIC, state::mic_mode, to_mic))
+                        .child(ui::segment(
+                            sessions_label,
+                            MODE_SESSIONS,
+                            in_sessions,
+                            to_sessions,
+                        )),
+                )
             },
         ))
 }
 
-/// 首页的模式切换：手机在电脑旁用“麦克风”，不在旁边用“会话”。有会话等待确认时，“会话”带上数量。
-fn mode_switch() -> impl IntoElement {
-    let sessions_label = || match state::waiting_count() {
+/// 横屏的顶部：同样的内容并成一行。
+fn top_in_a_row() -> impl IntoElement {
+    let row = view()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .pl(px(20.0))
+        .pr(px(10.0))
+        .pb_1()
+        .child(app_name(20.0))
+        .child(link_status().flex_1())
+        .child(when(
+            || !platform::WEB,
+            || {
+                ui::segments()
+                    .child(ui::small_segment(
+                        "麦克风",
+                        MODE_MIC,
+                        state::mic_mode,
+                        to_mic,
+                    ))
+                    .child(ui::small_segment(
+                        sessions_label,
+                        MODE_SESSIONS,
+                        in_sessions,
+                        to_sessions,
+                    ))
+            },
+        ))
+        .child(entries());
+    view().child(row).child(offline_hint())
+}
+
+fn app_name(size: f32) -> impl IntoElement {
+    text("轻码")
+        .text_size(px(size))
+        .font_weight(FontWeight::BOLD)
+        .text_color(move || theme().foreground)
+}
+
+/// 新建会话和设置的入口。
+fn entries() -> impl IntoElement {
+    view()
+        .flex_row()
+        // 新建会话只属于会话模式。
+        .child(when(in_sessions, || {
+            ui::icon_button(Icon::Plus, "新建会话", || nav::push(nav::Route::Create))
+                .test_id("new-session")
+        }))
+        .child(
+            ui::icon_button(Icon::Gear, "设置", || nav::push(nav::Route::Settings))
+                .test_id("open-settings"),
+        )
+}
+
+/// Mac 的名称和连接方式，连不上时有“重试”。一行放不下时截短名称，连接方式总是看得全。
+fn link_status() -> View {
+    view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .min_h(px(ui::TOUCH))
+        .child(ui::live_glyph(
+            || ui::link_icon(state::link(), state::via()),
+            20.0,
+            || ui::link_color(state::link()),
+        ))
+        .child(when(
+            || state::mac_name().is_some(),
+            || {
+                text(|| state::mac_name().unwrap_or_default())
+                    .number_of_lines(1)
+                    .flex_shrink_1()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || theme().foreground)
+            },
+        ))
+        .child(
+            text(|| ui::link_text(state::link(), state::via()))
+                .number_of_lines(1)
+                .flex_none()
+                .text_size(px(15.0))
+                .text_color(|| {
+                    if state::link() == Link::Online {
+                        theme().muted_foreground
+                    } else {
+                        ui::link_color(state::link())
+                    }
+                }),
+        )
+        .child(view().flex_1())
+        .child(when(
+            || matches!(state::link(), Link::MacOffline | Link::RelayUnreachable),
+            || ui::text_button("重试", ui::mint, state::retry_now),
+        ))
+}
+
+/// 模式切换的两段：手机在电脑旁用“麦克风”，不在旁边用“会话”。横竖屏的样子不同，名称和去处一样。
+const MODE_MIC: &str = "mode-mic";
+const MODE_SESSIONS: &str = "mode-sessions";
+
+fn in_sessions() -> bool {
+    !state::mic_mode()
+}
+
+fn to_mic() {
+    state::set_mic_mode(true);
+}
+
+fn to_sessions() {
+    state::set_mic_mode(false);
+}
+
+/// 有会话等待确认时，“会话”带上数量。
+fn sessions_label() -> String {
+    match state::waiting_count() {
         Some(count) if count > 0 => format!("会话 · {count}"),
         _ => "会话".to_owned(),
-    };
-    view().px_4().pb_2().child(
-        ui::segments()
-            .child(ui::segment(
-                "麦克风",
-                "mode-mic",
-                state::mic_mode,
-                || {
-                    state::set_mic_mode(true);
-                },
-            ))
-            .child(ui::segment(
-                sessions_label,
-                "mode-sessions",
-                || !state::mic_mode(),
-                || state::set_mic_mode(false),
-            )),
-    )
+    }
 }
 
 /// 首页：顶部是应用名和连接状态，下面按所选的模式显示麦克风或会话列表。
@@ -426,9 +488,8 @@ pub(crate) fn sessions() -> NavPage {
             .flex_1()
             .bg(move || theme().background)
             .pt_safe_area()
+            .px_safe_area()
             .child(top())
-            // 网页版只有会话。
-            .child(when(|| !platform::WEB, mode_switch))
             .child(when(state::mic_mode, super::mic::content).otherwise(list)),
     )
 }

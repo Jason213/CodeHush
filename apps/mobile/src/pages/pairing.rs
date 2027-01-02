@@ -22,7 +22,7 @@ pub(crate) fn pairing() -> impl IntoElement {
         .child(
             view().px(px(20.0)).pt(px(4.0)).min_h(px(ui::TOUCH)).justify_center().child(
                 text("轻码")
-                    .text_size(px(34.0))
+                    .text_size(|| px(if ui::landscape() { 20.0 } else { 34.0 }))
                     .font_weight(FontWeight::BOLD)
                     .text_color(move || theme().foreground),
             ),
@@ -107,6 +107,7 @@ pub(crate) fn change_mac() -> NavPage {
             view()
                 .flex_1()
                 .bg(move || theme().background)
+                .px_safe_area()
                 .pb_keyboard()
                 .child(form(
                     "连接另一台 Mac",
@@ -180,12 +181,17 @@ fn form(title: &'static str, note: &'static str) -> impl IntoElement {
                 .pt(px(56.0))
                 .pb(px(32.0))
                 .gap_4()
+                // 横屏时去掉图标和上下的空白，按钮不用滑动就看得到。
+                .style_when(ui::landscape, |style| style.pt(px(4.0)).pb_2())
                 .child(
                     view()
                         .items_center()
                         .gap_3()
                         .pb_2()
-                        .child(ui::glyph(Icon::Devices, 48.0, ui::mint))
+                        .child(when(
+                            || !ui::landscape(),
+                            || ui::glyph(Icon::Devices, 48.0, ui::mint),
+                        ))
                         .child(
                             text(title)
                                 .text_size(px(28.0))

@@ -208,6 +208,7 @@ pub(crate) fn settings() -> NavPage {
             view()
                 .flex_1()
                 .bg(move || theme().background)
+                .px_safe_area()
                 .child(scroll().flex_1().child(content)),
         )
 }

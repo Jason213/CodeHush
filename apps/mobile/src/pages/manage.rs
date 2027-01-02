@@ -97,6 +97,7 @@ pub(crate) fn manage(surface_id: String) -> NavPage {
             view()
                 .flex_1()
                 .bg(move || theme().background)
+                .px_safe_area()
                 .pb_keyboard()
                 .child(
                     // 键盘开着时，点一下按钮就生效，不用先点一下收起键盘。
@@ -107,22 +108,37 @@ pub(crate) fn manage(surface_id: String) -> NavPage {
                             view()
                                 .px_4()
                                 .pb_safe_area_plus(px(16.0))
-                                .child(group_title("会话名称"))
-                                .child(field(
-                                    "session-name",
-                                    "cmux 自动取的名称",
-                                    session,
-                                    move |text: &str| {
-                                        session.set(text.to_owned());
-                                    },
-                                ))
-                                .child(group_title("工作区名称"))
-                                .child(field(
-                                    "workspace-name",
-                                    "cmux 自动取的名称",
-                                    workspace,
-                                    move |text: &str| workspace.set(text.to_owned()),
-                                ))
+                                .child(
+                                    // 横屏时两个名称并排。
+                                    view()
+                                        .style_when(ui::landscape, |style| style.flex_row().gap_4())
+                                        .child(
+                                            view()
+                                                .style_when(ui::landscape, |style| style.flex_1())
+                                                .child(group_title("会话名称"))
+                                                .child(field(
+                                                    "session-name",
+                                                    "cmux 自动取的名称",
+                                                    session,
+                                                    move |text: &str| {
+                                                        session.set(text.to_owned());
+                                                    },
+                                                )),
+                                        )
+                                        .child(
+                                            view()
+                                                .style_when(ui::landscape, |style| style.flex_1())
+                                                .child(group_title("工作区名称"))
+                                                .child(field(
+                                                    "workspace-name",
+                                                    "cmux 自动取的名称",
+                                                    workspace,
+                                                    move |text: &str| {
+                                                        workspace.set(text.to_owned())
+                                                    },
+                                                )),
+                                        ),
+                                )
                                 .child(
                                     view()
                                         .px_1()

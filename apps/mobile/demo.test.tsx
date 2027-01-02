@@ -397,7 +397,7 @@ test("会话列表、更换 Mac、对话、待确认、关闭输入和会话关�
   expect(app.shows("id:new-session")).toBe(false);
   // 状态下面说明现在有没有收音、怎样开始；快捷操作写明按键发到哪里。
   const detail = () => app.texts("id:mic-detail").join("");
-  expect(detail()).toBe("按住下面的按钮说话，松手结束。");
+  expect(detail()).toBe("按住说话按钮，松手结束。");
   expect(app.shows("text:发往 Mac 当前窗口")).toBe(true);
   await shot("out/demo/04i-mic-standby.png");
   // “按住”要用逐指触摸的接口，只有无界面引擎支持；别的测试代理上退而用“按住两秒半再松开”的拖动，
@@ -429,7 +429,7 @@ test("会话列表、更换 Mac、对话、待确认、关闭输入和会话关�
   await app.waitUntil(() => app.shows("text:点击开始说话") && app.enabled("id:talk-toggle"), {
     timeout: 10000,
   });
-  expect(detail()).toBe("现在没有收音。点下面的按钮，或在 Mac 上按说话快捷键开始。");
+  expect(detail()).toBe("现在没有收音。点说话按钮，或在 Mac 上按说话快捷键开始。");
   await shot("out/demo/04l-mic-continuous.png");
   await app.press("id:talk-toggle");
   await app.waitFor("text:正在收音", { timeout: 10000 });

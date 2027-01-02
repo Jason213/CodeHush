@@ -208,18 +208,31 @@ pub(crate) fn create() -> NavPage {
     let content = view()
         .px_4()
         .pb_4()
-        .child(group_title("启动什么"))
         .child(
-            ui::segments()
-                .child(launch_segment(Launch::ClaudeCode, "launch-claude"))
-                .child(launch_segment(Launch::Codex, "launch-codex"))
-                .child(launch_segment(Launch::Terminal, "launch-terminal")),
-        )
-        .child(group_title("放在哪里"))
-        .child(
-            ui::segments()
-                .child(place_segment(true, "place-existing", "现有的工作区"))
-                .child(place_segment(false, "place-new", "新工作区")),
+            // 横屏时两组选项并排。
+            view()
+                .style_when(ui::landscape, |style| style.flex_row().gap_4())
+                .child(
+                    view()
+                        .style_when(ui::landscape, |style| style.flex_1())
+                        .child(group_title("启动什么"))
+                        .child(
+                            ui::segments()
+                                .child(launch_segment(Launch::ClaudeCode, "launch-claude"))
+                                .child(launch_segment(Launch::Codex, "launch-codex"))
+                                .child(launch_segment(Launch::Terminal, "launch-terminal")),
+                        ),
+                )
+                .child(
+                    view()
+                        .style_when(ui::landscape, |style| style.flex_1())
+                        .child(group_title("放在哪里"))
+                        .child(
+                            ui::segments()
+                                .child(place_segment(true, "place-existing", "现有的工作区"))
+                                .child(place_segment(false, "place-new", "新工作区")),
+                        ),
+                ),
         )
         .child(
             when(
@@ -276,6 +289,7 @@ pub(crate) fn create() -> NavPage {
             view()
                 .flex_1()
                 .bg(move || theme().background)
+                .px_safe_area()
                 .pb_keyboard()
                 .child(
                     // 键盘开着时，点一下选项就生效，不用先点一下收起键盘。
@@ -284,45 +298,42 @@ pub(crate) fn create() -> NavPage {
                         .keyboard_taps(KeyboardTaps::Handled)
                         .child(content),
                 )
-                .child(when(
-                    move || notice.with(Option::is_some) || !state::input_allowed(),
-                    move || {
-                        view().px_4().pt_2().child(
-                            text(move || {
-                                notice
-                                    .get()
-                                    .unwrap_or_else(|| "Mac 已关闭手机输入".to_owned())
-                            })
-                            .text_size(px(13.0))
-                            .text_color(move || theme().destructive),
-                        )
-                    },
-                ))
-                .child(when(
-                    move || state::input_allowed() && !busy.get() && missing().is_some(),
-                    move || {
-                        view().px_4().pt_2().child(
-                            ui::hint(move || missing().unwrap_or_default().to_owned())
-                                .test_id("create-missing"),
-                        )
-                    },
-                ))
-                .child(when(
-                    move || state::input_allowed() && destination().is_some(),
-                    move || {
-                        view().px_4().pt_2().child(
-                            ui::hint(move || destination().unwrap_or_default())
-                                .test_id("create-where")
-                                .number_of_lines(1),
-                        )
-                    },
-                ))
-                .child(
+                .child(ui::footer(
                     view()
-                        .px_4()
-                        .pt_3()
-                        .pb_safe_area_plus(px(8.0))
-                        .child(ui::primary_button(Icon::Plus, "新建", blocked, submit)),
-                ),
+                        .child(when(
+                            move || notice.with(Option::is_some) || !state::input_allowed(),
+                            move || {
+                                view().px_4().pt_2().child(
+                                    text(move || {
+                                        notice
+                                            .get()
+                                            .unwrap_or_else(|| "Mac 已关闭手机输入".to_owned())
+                                    })
+                                    .text_size(px(13.0))
+                                    .text_color(move || theme().destructive),
+                                )
+                            },
+                        ))
+                        .child(when(
+                            move || state::input_allowed() && !busy.get() && missing().is_some(),
+                            move || {
+                                view().px_4().pt_2().child(
+                                    ui::hint(move || missing().unwrap_or_default().to_owned())
+                                        .test_id("create-missing"),
+                                )
+                            },
+                        ))
+                        .child(when(
+                            move || state::input_allowed() && destination().is_some(),
+                            move || {
+                                view().px_4().pt_2().child(
+                                    ui::hint(move || destination().unwrap_or_default())
+                                        .test_id("create-where")
+                                        .number_of_lines(1),
+                                )
+                            },
+                        )),
+                    ui::primary_button(Icon::Plus, "新建", blocked, submit),
+                )),
         )
 }

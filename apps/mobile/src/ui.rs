@@ -23,6 +23,9 @@ pub(crate) const TOUCH: f32 = if cfg!(target_os = "android") {
     44.0
 };
 
+/// 高度不到这么多，竖屏那样一层层往下排就没有地方留给内容了。手机横过来都在这以下，平板和电脑上的窗口都够高。
+const SHORT: f32 = 500.0;
+
 /// 随应用打包的线条图标。
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Icon {
@@ -137,6 +140,16 @@ pub(crate) fn terminal_raised() -> AdaptiveColor {
 /// 终端画面的文字颜色。
 pub(crate) fn terminal_foreground() -> AdaptiveColor {
     token("terminal-foreground")
+}
+
+/// 手机横过来拿着：宽，但是很矮。这时能并排的都并排，把高度留给内容。
+pub(crate) fn landscape() -> bool {
+    let window = window();
+    lies_flat(window.width, window.height)
+}
+
+fn lies_flat(width: Points, height: Points) -> bool {
+    width > height && height < px(SHORT)
 }
 
 /// 选中文字的底色，用在页面、卡片和输入框上。Android 默认的是半透明白色，叠在浅色页面上看不出选了哪里。
@@ -545,6 +558,21 @@ pub(crate) fn header_with(title: impl IntoElement) -> impl IntoElement {
         .child(view().flex_1().px_2().child(title))
 }
 
+/// 固定在页面最下面的一条：几行说明 `notes`，下面是主按钮。横屏时说明在左边，按钮在右边，少占一行。
+pub(crate) fn footer(notes: View, button: impl IntoElement) -> impl IntoElement {
+    view()
+        .pb_safe_area_plus(px(8.0))
+        .style_when(landscape, |style| style.flex_row().items_center())
+        .child(notes.style_when(landscape, |style| style.flex_1()))
+        .child(
+            view()
+                .px_4()
+                .pt_3()
+                .style_when(landscape, |style| style.w(px(280.0)))
+                .child(button),
+        )
+}
+
 /// 只显示一句说明的整页，用于无法启动的情况。
 pub(crate) fn notice_page(message: String) -> impl IntoElement {
     view()
@@ -558,6 +586,18 @@ pub(crate) fn notice_page(message: String) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_phone_on_its_side_is_landscape() {
+        let flat = |width: f32, height: f32| lies_flat(px(width), px(height));
+        // 小屏和大屏的手机横过来。
+        assert!(flat(667.0, 375.0));
+        assert!(flat(956.0, 440.0));
+        // 竖着拿、平板横着放、电脑浏览器里的宽窗口。
+        assert!(!flat(390.0, 844.0));
+        assert!(!flat(1180.0, 820.0));
+        assert!(!flat(1440.0, 900.0));
+    }
 
     #[test]
     fn a_workspace_named_after_its_session_is_not_repeated() {

@@ -21,7 +21,7 @@ use nsh_core::{
     prelude::*,
 };
 
-use super::composer::{Field, composer};
+use super::composer::{Field, below, composer};
 use super::picture::{Enlarged, picture_viewer};
 use super::terminal;
 use crate::{
@@ -1334,6 +1334,9 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
         relayout(before);
     };
     let shown = computed(move || follow.bar.with(|bar| bar.shown));
+    // 横屏打字时，键盘上面只剩一小条，顶部栏也让出来；点一下内容收起键盘，它就回来。
+    let bar_shown =
+        move || shown.get() && !(ui::landscape() && keyboard_height() > px(0.0)) || screen_reader();
     let managed = surface_id.clone();
     let bar_content = ui::header_with(
         view()
@@ -1673,7 +1676,7 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
                                 )),
                         )
                         // 开着读屏时一直露着，读屏的用户找不到收起来的东西。
-                        .child(top_bar(move || shown.get() || screen_reader(), bar_content))
+                        .child(top_bar(bar_shown, bar_content))
                         // 盖住状态栏后面，内容和收起的顶部栏都不从那里露出来。
                         .child(
                             view()
@@ -1710,57 +1713,77 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
                         )
                     },
                 ))
-                // 快捷按键排成一行：选选项用方向键，几个选项都够用，所以不放数字键。
-                .child(when(
-                    move || keys_shown.get(),
-                    move || {
-                        view()
-                            .flex_row()
-                            .gap(px(KEY_GAP))
-                            .px_4()
-                            .pt_3()
-                            .child(key_button(Key::Escape, KeyFace::Label("Esc"), "key-esc"))
-                            .child(key_button(
-                                Key::ShiftEnter,
-                                KeyFace::Label("换行"),
-                                "key-newline",
-                            ))
-                            .child(key_button(
-                                Key::Backspace,
-                                KeyFace::Label("退格"),
-                                "key-backspace",
-                            ))
-                            .child(key_button(
-                                Key::Left,
-                                KeyFace::Glyph(Icon::ArrowLeft, "向左"),
-                                "key-left",
-                            ))
-                            .child(key_button(
-                                Key::Up,
-                                KeyFace::Glyph(Icon::ArrowUp, "向上"),
-                                "key-up",
-                            ))
-                            .child(key_button(
-                                Key::Down,
-                                KeyFace::Glyph(Icon::ArrowDown, "向下"),
-                                "key-down",
-                            ))
-                            .child(key_button(
-                                Key::Right,
-                                KeyFace::Glyph(Icon::ArrowRight, "向右"),
-                                "key-right",
-                            ))
-                    },
-                ))
-                .child(composer(
-                    field,
-                    keys_shown,
-                    enters,
-                    closed,
-                    move || disabled() || sending.get(),
-                    enter,
-                    submit,
-                ))
+                .child(
+                    // 横屏时快捷按键放在输入框左边，不另占一行。
+                    view()
+                        .style_when(ui::landscape, |style| style.flex_row().items_end())
+                        // 快捷按键排成一行：选选项用方向键，几个选项都够用，所以不放数字键。
+                        .child(when(
+                            move || keys_shown.get(),
+                            move || {
+                                view()
+                                    .flex_row()
+                                    .gap(px(KEY_GAP))
+                                    .px_4()
+                                    .pt_3()
+                                    .style_with(|style| {
+                                        if ui::landscape() {
+                                            style.flex_1().pt_2().pr(px(0.0)).pb(px(8.0) + below())
+                                        } else {
+                                            style
+                                        }
+                                    })
+                                    .child(key_button(
+                                        Key::Escape,
+                                        KeyFace::Label("Esc"),
+                                        "key-esc",
+                                    ))
+                                    .child(key_button(
+                                        Key::ShiftEnter,
+                                        KeyFace::Label("换行"),
+                                        "key-newline",
+                                    ))
+                                    .child(key_button(
+                                        Key::Backspace,
+                                        KeyFace::Label("退格"),
+                                        "key-backspace",
+                                    ))
+                                    .child(key_button(
+                                        Key::Left,
+                                        KeyFace::Glyph(Icon::ArrowLeft, "向左"),
+                                        "key-left",
+                                    ))
+                                    .child(key_button(
+                                        Key::Up,
+                                        KeyFace::Glyph(Icon::ArrowUp, "向上"),
+                                        "key-up",
+                                    ))
+                                    .child(key_button(
+                                        Key::Down,
+                                        KeyFace::Glyph(Icon::ArrowDown, "向下"),
+                                        "key-down",
+                                    ))
+                                    .child(key_button(
+                                        Key::Right,
+                                        KeyFace::Glyph(Icon::ArrowRight, "向右"),
+                                        "key-right",
+                                    ))
+                            },
+                        ))
+                        .child(
+                            view()
+                                .style_when(ui::landscape, |style| style.flex_1())
+                                .child(composer(
+                                    field,
+                                    keys_shown,
+                                    enters,
+                                    closed,
+                                    move || disabled() || sending.get(),
+                                    enter,
+                                    submit,
+                                )),
+                        ),
+                )
                 .child(when(
                     move || enlarged.with(Option::is_some),
                     move || {

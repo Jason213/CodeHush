@@ -12,6 +12,9 @@ use crate::{
 /// Tailscale 各平台的下载页。
 const TAILSCALE: &str = "https://tailscale.com/download";
 
+/// 横屏时最下面那个按钮的宽度，左边留给说明。
+const BUTTON_IN_LANDSCAPE: f32 = 248.0;
+
 /// 一种用法的卡片，点选其中一张。
 fn choice_card(
     icon: Icon,
@@ -34,6 +37,7 @@ fn choice_card(
         .border_2()
         .border_color(move || if selected() { ui::mint() } else { theme().card })
         .active(|style| style.opacity(0.7))
+        .style_when(ui::landscape, |style| style.flex_1())
         .child(ui::glyph(icon, 28.0, ui::mint))
         .child(
             view()
@@ -223,6 +227,7 @@ fn guide(
                         .otherwise(move || {
                             view()
                                 .gap_3()
+                                .style_when(ui::landscape, |style| style.flex_row())
                                 .child(choice_card(
                                     Icon::Mic,
                                     "手机在电脑旁边",
@@ -249,20 +254,27 @@ fn guide(
                 .pt_2()
                 .pb_safe_area_plus(px(12.0))
                 .gap_2()
+                // 横屏时说明和按钮并成一行。
+                .style_when(ui::landscape, |style| style.flex_row().items_center())
                 .child(
-                    view().items_center().child(
-                        ui::hint("进入以后，在首页顶部可以随时切换两种用法。").text_center(),
-                    ),
+                    view()
+                        .items_center()
+                        .style_when(ui::landscape, |style| style.flex_1().items_start())
+                        .child(
+                            ui::hint("进入以后，在首页顶部可以随时切换两种用法。").text_center(),
+                        ),
                 )
                 .child(when(
                     move || !preparing.get(),
                     move || {
-                        ui::primary_button(
-                            None,
-                            "下一步",
-                            move || choice.get().is_none(),
-                            move || preparing.set(true),
-                        )
+                        view()
+                            .style_when(ui::landscape, |style| style.w(px(BUTTON_IN_LANDSCAPE)))
+                            .child(ui::primary_button(
+                                None,
+                                "下一步",
+                                move || choice.get().is_none(),
+                                move || preparing.set(true),
+                            ))
                     },
                 ))
                 .child(when(
@@ -271,12 +283,21 @@ fn guide(
                         let finish = finish.clone();
                         view()
                             .gap_1()
-                            .child(ui::primary_button(
-                                done.0,
-                                done.1,
-                                || false,
-                                move || finish(choice.get_untracked() == Some(true)),
-                            ))
+                            .style_when(ui::landscape, |style| {
+                                style.flex_row_reverse().items_center().gap_4()
+                            })
+                            .child(
+                                view()
+                                    .style_when(ui::landscape, |style| {
+                                        style.w(px(BUTTON_IN_LANDSCAPE))
+                                    })
+                                    .child(ui::primary_button(
+                                        done.0,
+                                        done.1,
+                                        || false,
+                                        move || finish(choice.get_untracked() == Some(true)),
+                                    )),
+                            )
                             .child(
                                 view().items_center().child(
                                     ui::text_button("上一步", ui::mint, move || {
@@ -301,6 +322,7 @@ pub(crate) fn first_guide() -> impl IntoElement {
         .flex_1()
         .bg(move || theme().background)
         .pt_safe_area()
+        .px_safe_area()
         .child(
             view()
                 .px(px(20.0))
@@ -324,12 +346,18 @@ pub(crate) fn guide_page() -> NavPage {
         .header(ui::header("使用说明"))
         .header_style_with(ui::header_colors)
         .header_shadow_visible(false)
-        .child(view().flex_1().bg(move || theme().background).child(guide(
-            Some(state::mic_mode()),
-            (Icon::Check, "完成"),
-            |mic_mode| {
-                state::finish_guide(mic_mode);
-                nav::reset();
-            },
-        )))
+        .child(
+            view()
+                .flex_1()
+                .bg(move || theme().background)
+                .px_safe_area()
+                .child(guide(
+                    Some(state::mic_mode()),
+                    (Icon::Check, "完成"),
+                    |mic_mode| {
+                        state::finish_guide(mic_mode);
+                        nav::reset();
+                    },
+                )),
+        )
 }

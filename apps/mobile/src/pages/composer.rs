@@ -15,6 +15,10 @@ use crate::ui::{self, Icon};
 const LINE: f32 = 22.0;
 /// 输入框最多露出这么多行，再长就在框里滚动。
 const LINES: f32 = 5.0;
+/// 横屏时最多露出这么多行。
+const LINES_IN_LANDSCAPE: f32 = 3.0;
+/// 横屏又弹出键盘时只露这么多行：键盘上面一共只有一百多点高，还要看得到正在答复的内容。
+const LINES_OVER_KEYBOARD: f32 = 2.0;
 /// 输入框文字上下的留白：只有一行时，连同边框正好是一个按钮的高度。
 const PADDING: f32 = (ui::TOUCH - LINE - 2.0) / 2.0;
 /// 写到第三行才有“全屏编辑”：只有两行时，为了放下上下两个按钮要把框撑高一大截。
@@ -145,13 +149,26 @@ pub(super) fn composer(
                         .return_key_type(ReturnKeyType::Send)
                         .on_submit(move |_: &str| on_return())
                         .pl(px(14.0))
-                        // 右边留给浮着的按钮，文字不伸到它们下面。
-                        .pr(px(ui::TOUCH))
+                        // 右边留给浮着的按钮，文字不伸到它们下面。横屏时两个按钮并排，不把框撑高。
+                        .pr(move || {
+                            let side_by_side = tall.get() && ui::landscape();
+                            px(ui::TOUCH * if side_by_side { 2.0 } else { 1.0 })
+                        })
                         .py(px(PADDING))
                         .line_height(px(LINE))
-                        // 有两个按钮时至少放得下它们，不叠在一起。
-                        .min_h(move || px(ui::TOUCH * if tall.get() { 2.0 } else { 1.0 }))
-                        .max_h(px(LINE * LINES + PADDING * 2.0 + 2.0))
+                        // 有上下两个按钮时至少放得下它们，不叠在一起。
+                        .min_h(move || {
+                            let stacked = tall.get() && !ui::landscape();
+                            px(ui::TOUCH * if stacked { 2.0 } else { 1.0 })
+                        })
+                        .max_h(move || {
+                            let lines = match ui::landscape() {
+                                false => LINES,
+                                true if keyboard_height() > px(0.0) => LINES_OVER_KEYBOARD,
+                                true => LINES_IN_LANDSCAPE,
+                            };
+                            px(LINE * lines + PADDING * 2.0 + 2.0)
+                        })
                         .bg(move || theme().card)
                         .border_1()
                         // 光标在里面时描一圈，快捷键改的就是这里的文字。
@@ -179,7 +196,13 @@ pub(super) fn composer(
                         )
                         .test_id("expand-draft")
                         .accessibility_label("全屏编辑")
-                        .top_0()
+                        .style_with(|style| {
+                            if ui::landscape() {
+                                style.bottom_0().right(px(ui::TOUCH))
+                            } else {
+                                style.top_0()
+                            }
+                        })
                     },
                 ))
                 .child(
@@ -263,7 +286,7 @@ pub(super) fn composer(
 }
 
 /// 屏幕最下面要让出来的高度。键盘弹出时它已经盖住那里，不再多留。
-fn below() -> Points {
+pub(super) fn below() -> Points {
     if keyboard_height() > px(0.0) {
         px(0.0)
     } else {

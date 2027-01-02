@@ -12,6 +12,9 @@ use crate::{
     ui::{self, Icon},
 };
 
+/// 横屏时左右两栏各让出这么宽，左边的滚动条不贴着右边的按钮。
+const GUTTER: f32 = 8.0;
+
 /// 电平表的格数。
 const METER_SEGMENTS: usize = 16;
 
@@ -55,9 +58,9 @@ fn explain(phase: MicPhase, continuous: bool, demand: bool) -> &'static str {
             "Mac 上有应用正在读取“轻码”，所以一直在收音。切到“按住说话”就会停止。"
         }
         MicPhase::Standby if continuous => {
-            "现在没有收音。点下面的按钮，或在 Mac 上按说话快捷键开始。"
+            "现在没有收音。点说话按钮，或在 Mac 上按说话快捷键开始。"
         }
-        MicPhase::Standby => "按住下面的按钮说话，松手结束。",
+        MicPhase::Standby => "按住说话按钮，松手结束。",
         MicPhase::Starting => "已经在收音，等 Mac 准备好就一起传过去。",
         MicPhase::Talking if continuous => {
             "声音正在传到 Mac。停止说话后，如果还有应用在读取“轻码”，会继续收音。"
@@ -174,6 +177,7 @@ fn toggle_button() -> impl IntoElement {
         .justify_center()
         .gap_2()
         .min_h(px(72.0))
+        .style_when(ui::landscape, |style| style.flex_1())
         .rounded(px(ui::RADIUS_LARGE))
         .bg(move || {
             if phase() == MicPhase::Talking {
@@ -239,6 +243,7 @@ fn talk_button() -> impl IntoElement {
         .justify_center()
         .gap_2()
         .min_h(px(72.0))
+        .style_when(ui::landscape, |style| style.flex_1())
         .rounded(px(ui::RADIUS_LARGE))
         .bg(move || {
             if held() {
@@ -264,12 +269,17 @@ pub(crate) fn content() -> impl IntoElement {
     let notice = move || state::mic().notice.or_else(|| failure.get());
     view()
         .flex_1()
+        // 横屏时上下两部分改成左右并排：左边看状态、改设置，右边按键和说话。
+        .style_when(ui::landscape, |style| style.flex_row())
         .child(
             scroll().flex_1().child(
                 view()
                     .px_4()
                     .pt_2()
                     .pb_4()
+                    .style_when(ui::landscape, |style| {
+                        style.pb_safe_area_plus(px(16.0)).pr(px(GUTTER))
+                    })
                     .gap_3()
                     .child(
                         ui::card().child(
@@ -383,6 +393,7 @@ pub(crate) fn content() -> impl IntoElement {
                 .pt_2()
                 .pb_safe_area_plus(px(12.0))
                 .gap_3()
+                .style_when(ui::landscape, |style| style.flex_1().pl(px(GUTTER)))
                 .child(
                     view()
                         .gap_2()

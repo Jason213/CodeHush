@@ -476,31 +476,28 @@ pub(crate) fn folders(start: Option<String>) -> NavPage {
             view()
                 .flex_1()
                 .bg(move || theme().background)
+                .px_safe_area()
                 .child(top)
                 .child(view().flex_1().child(list))
-                .child(when(
-                    move || notice.with(Option::is_some),
-                    move || {
-                        view().px_4().pt_2().child(
-                            text(move || notice.get().unwrap_or_default())
-                                .test_id("folder-notice")
-                                .text_size(px(13.0))
-                                .text_color(move || theme().destructive),
-                        )
-                    },
-                ))
-                .child(
-                    view()
-                        .px_4()
-                        .pt_3()
-                        .pb_safe_area_plus(px(8.0))
-                        .child(ui::primary_button(
-                            None,
-                            label,
-                            // 还在读的时候，按钮上写的仍是上一个文件夹。
-                            move || waiting.get() || place().is_none(),
-                            choose,
-                        )),
-                ),
+                .child(ui::footer(
+                    view().child(when(
+                        move || notice.with(Option::is_some),
+                        move || {
+                            view().px_4().pt_2().child(
+                                text(move || notice.get().unwrap_or_default())
+                                    .test_id("folder-notice")
+                                    .text_size(px(13.0))
+                                    .text_color(move || theme().destructive),
+                            )
+                        },
+                    )),
+                    ui::primary_button(
+                        None,
+                        label,
+                        // 还在读的时候，按钮上写的仍是上一个文件夹。
+                        move || waiting.get() || place().is_none(),
+                        choose,
+                    ),
+                )),
         )
 }
