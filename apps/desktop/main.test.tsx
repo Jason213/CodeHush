@@ -144,6 +144,75 @@ test("配对以后从左边选会话，在右边看对话、发文字", async ()
   await shot("out/demo/05b-input-off.png");
   await app.waitUntil(() => app.enabled("id:submit"), { timeout: 15000 });
 
+  // 只输入到会话里、没有提交的，要说明还差一次回车；没等到应答就换到别的会话，回来也看得到。
+  const problem = () => app.texts("id:session-problem").join("");
+  const screen = () => app.texts("id:terminal-screen").join("");
+  const switchTo = async (session: string, name: string) => {
+    await app.press(`id:session-${session}`);
+    await app.waitUntil(() => title() === name);
+  };
+  const send = async (words: string) => {
+    await app.paste("id:draft", { text: words });
+    await app.keyboard.press("enter");
+  };
+  await send("slow-send");
+  await app.waitUntil(() => screen().includes("收输入多花 9 秒"), { timeout: 10000 });
+  await send("no-submit");
+  await app.waitUntil(() => screen().includes("收文字不提交"), { timeout: 15000 });
+  await send("只输入的话");
+  await switchTo("S3", "终端");
+  expect(problem()).toBe("");
+  await switchTo("CTL", "演示控制");
+  expect(app.value("id:draft")).toBe("只输入的话");
+  await app.waitUntil(() => problem().includes("没有提交"), { timeout: 15000 });
+  expect(app.value("id:draft")).toBe("");
+  // 接着写了下一段：回车只提交前一段，后写的留着。没等到应答就换走，办成以后也不再要一次回车。
+  await send("下一段话");
+  await switchTo("S3", "终端");
+  await switchTo("CTL", "演示控制");
+  expect(problem()).toContain("没有提交");
+  expect(app.enabled("id:submit")).toBe(false);
+  // 还没有应答，再按一次也不会多发。
+  await app.submit("id:draft");
+  await app.waitUntil(() => problem() === "", { timeout: 15000 });
+  expect(app.value("id:draft")).toBe("下一段话");
+  await app.waitUntil(() => screen().includes("enter"), { timeout: 10000 });
+  expect(screen().split("enter").length).toBe(2);
+  expect(screen()).not.toContain("下一段话");
+  await app.clear("id:draft");
+
+  // 还没有提交时弹出了确认框：看对话的时候按回车，只转到终端，不能把看不到的选项答复了。
+  await app.press("id:session-S1");
+  await app.waitUntil(() => title() !== "演示控制");
+  await send("先输入的话");
+  await switchTo("CTL", "演示控制");
+  await send("wait");
+  await app.press("id:session-S1");
+  await app.waitUntil(() => title() !== "演示控制");
+  await app.press("id:tab-terminal");
+  await app.waitUntil(() => screen().includes("Do you want to proceed?"), { timeout: 30000 });
+  await app.waitUntil(() => problem() === "", { timeout: 10000 });
+  await app.press("id:tab-conversation");
+  // 接着写了字：和平时一样发不出去，写的留着。
+  await app.paste("id:draft", { text: "接着写的话" });
+  await app.waitFor("role:button[发送]");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => problem().includes("请先处理"), { timeout: 10000 });
+  expect(app.value("id:draft")).toBe("接着写的话");
+  await app.clear("id:draft");
+  await app.submit("id:draft");
+  await app.waitUntil(() => screen().includes("Do you want to proceed?"), { timeout: 10000 });
+  await pause(2500);
+  expect(screen()).toContain("Do you want to proceed?");
+  // 看得到选项了，回车就是答复；答复完上一段仍然没有提交，再按一次才是提交它。
+  await app.submit("id:draft");
+  await app.waitUntil(() => screen().includes("已经推送到远程"), { timeout: 20000 });
+  await app.waitUntil(() => problem().includes("没有提交"), { timeout: 10000 });
+  expect(screen()).not.toContain("又收到一次回车");
+  await app.submit("id:draft");
+  await app.waitUntil(() => problem() === "", { timeout: 20000 });
+  await app.waitUntil(() => screen().includes("又收到一次回车"), { timeout: 10000 });
+
   // 换 Mac：没配成时原来的还在。
   const change = async (text: string) => {
     await app.press("id:connection");
@@ -161,4 +230,4 @@ test("配对以后从左边选会话，在右边看对话、发文字", async ()
   await change(pairingAgain);
   await app.waitUntil(() => app.texts("id:sidebar").join("\n").includes("书房的 Mac"), { timeout: 20000 });
   expect(app.shows("id:nothing-selected")).toBe(true);
-}, 120_000);
+}, 240_000);

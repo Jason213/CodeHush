@@ -342,7 +342,7 @@ fn submit_button(
                 "发送"
             }))
         })
-        .tooltip(ui::tip("输入框空着时发一次回车，有字时发送"))
+        .tooltip(ui::tip("发送；输入框空着或上一段还没提交时，发一次回车"))
         .disabled(move || blocked.get())
         .on_press(submit)
         .w(px(30.0))

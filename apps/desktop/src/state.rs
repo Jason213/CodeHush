@@ -39,6 +39,8 @@ struct Kept {
     draft: String,
     /// `draft` 已经发出去，还在等应答。
     sending: bool,
+    /// 上次发的文字只输入到了会话里，还没有提交，差一次回车。
+    unsubmitted: bool,
     /// 请 agent 翻上去了几页：对方的画面还停在那里。
     pages_up: u32,
 }
@@ -308,6 +310,11 @@ pub(crate) fn sending(surface_id: &str) -> bool {
     kept(surface_id, |kept| kept.sending)
 }
 
+/// 一个会话上次发的文字是不是只输入到了会话里，还没有提交。
+pub(crate) fn unsubmitted(surface_id: &str) -> bool {
+    kept(surface_id, |kept| kept.unsubmitted)
+}
+
 /// 一个会话请 agent 翻上去了几页。
 pub(crate) fn pages_up(surface_id: &str) -> u32 {
     kept(surface_id, |kept| kept.pages_up)
@@ -318,13 +325,18 @@ pub(crate) fn keep_pages_up(surface_id: &str, pages: u32) {
     keep(surface_id, |kept| kept.pages_up = pages);
 }
 
-/// 把一个会话里写好的文字发出去并提交，结果交给 `done`。
+/// 把一个会话里写好的文字发出去并提交，结果交给 `done`。上一段还没有提交时只提交它，后写的留着：
+/// 空的文字由对方按一次回车，按之前会先看有没有确认框，不会把刚弹出来的答复了。
 pub(crate) fn send_draft(
     selected: &Selected,
     done: impl FnOnce(Result<Response, String>) + 'static,
 ) {
     let surface_id = selected.surface_id.clone();
-    let text = outgoing_text(&untracked(|| draft(&surface_id)));
+    let text = if untracked(|| unsubmitted(&surface_id)) {
+        String::new()
+    } else {
+        outgoing_text(&untracked(|| draft(&surface_id)))
+    };
     let request = Request::SendText {
         surface_id: surface_id.clone(),
         workspace_id: selected.workspace_id.clone(),
@@ -335,7 +347,7 @@ pub(crate) fn send_draft(
 }
 
 /// 把 `request` 发给一个会话，结果交给 `done`；有应答之前这个会话都算“发送中”。
-/// `text` 是这次从输入框里发出去的文字，成功后从输入框里去掉，失败时保留。
+/// `text` 是这次从输入框里发出去的文字，成功后从输入框里去掉，失败时保留；答复确认框时没有。
 ///
 /// 等应答期间换到别的会话也要收尾：不然再回来时已经发出去的文字还留在输入框里，容易再发一遍。
 /// 发起的那部分界面拆掉以后，只收尾，不再回调。
@@ -349,10 +361,12 @@ pub(crate) fn deliver(
     let page = Owner::current();
     Owner::detached().run(|| {
         call(request, move |result| {
-            let sent = matches!(result, Ok(Response::Done | Response::Typed));
             keep(&surface_id, |kept| {
                 kept.sending = false;
-                if let Some(text) = text.filter(|_| sent) {
+                if let (Ok(answer @ (Response::Done | Response::Typed)), Some(text)) =
+                    (&result, text)
+                {
+                    kept.unsubmitted = *answer == Response::Typed;
                     kept.draft = unsent(&kept.draft, &text);
                 }
             });

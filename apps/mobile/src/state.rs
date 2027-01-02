@@ -1,11 +1,12 @@
 //! 把 `ch-client` 的会话状态变成界面信号，并提供界面要用的读写函数。
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use ch_channel::rt;
 use ch_client::{
     Link, Mic, MicState, PhoneSession, PhoneState, PhoneStore, Preferences, Preset, Via,
-    viewing::{self, Waiting},
+    viewing::{self, Waiting, unsent},
 };
 use ch_proto::{MicKey, Request, Response, Session, Snapshot};
 use nsh_core::prelude::*;
@@ -61,6 +62,39 @@ impl Default for Ui {
 
 fn ui() -> Signal<Ui> {
     global::<Ui>()
+}
+
+/// 一个会话的输入框里留着的内容。返回列表再进来时接着用同一份，所以不归会话页所有；
+/// 只在内存里，不写到手机上。
+#[derive(Clone, Copy)]
+pub(crate) struct Kept {
+    /// 还没发出去的文字。
+    pub(crate) draft: Signal<String>,
+    /// `draft` 已经发出去，还在等 Mac 应答。
+    pub(crate) sending: Signal<bool>,
+    /// 上次发的文字只输入到了会话里，还没有提交，差一次回车。
+    pub(crate) unsubmitted: Signal<bool>,
+}
+
+/// 各会话留着的内容，按会话标识。
+#[derive(Clone, Default)]
+struct Kepts(BTreeMap<String, Kept>);
+
+/// 一个会话的输入框里留着的内容，第一次打开时是空的。
+pub(crate) fn kept(surface_id: &str) -> Kept {
+    let kepts = global::<Kepts>();
+    if let Some(kept) = kepts.with_untracked(|kepts| kepts.0.get(surface_id).copied()) {
+        return kept;
+    }
+    let made = Owner::detached().run(|| Kept {
+        draft: signal(String::new()),
+        sending: signal(false),
+        unsubmitted: signal(false),
+    });
+    kepts.update(|kepts| {
+        kepts.0.insert(surface_id.to_owned(), made);
+    });
+    made
 }
 
 /// 启动会话并把它的状态接到信号上。由根组件调用一次，重复调用无效。
@@ -404,6 +438,33 @@ pub(crate) fn call(request: Request, done: impl FnOnce(Result<Response, String>)
     });
 }
 
+/// 把 `request` 发给一个会话，结果交给 `done`；有应答之前这个会话都算“发送中”。
+/// `text` 是取自输入框的文字，送到以后从输入框里去掉，失败时保留；给上一段补提交时是空的，答复确认框时没有。
+///
+/// 等应答期间离开会话页也要收尾：不然再进来时已经发出去的文字还在输入框里，容易再发一遍；
+/// 已经补过的回车也会再要一次。页面关闭以后只收尾，不再回调。
+pub(crate) fn deliver(
+    kept: Kept,
+    request: Request,
+    text: Option<String>,
+    done: impl FnOnce(Result<Response, String>) + 'static,
+) {
+    kept.sending.set(true);
+    let page = Owner::current();
+    Owner::detached().run(|| {
+        call(request, move |result| {
+            kept.sending.set(false);
+            if let (Ok(answer @ (Response::Done | Response::Typed)), Some(text)) = (&result, text) {
+                kept.unsubmitted.set(*answer == Response::Typed);
+                kept.draft.set(unsent(&kept.draft.get_untracked(), &text));
+            }
+            if page.is_live() {
+                page.run(|| done(result));
+            }
+        });
+    });
+}
+
 /// 向 Mac 发出请求并等应答；没有连上或出错时返回空。不依赖任何页面，页面关了也会发完。
 #[cfg_attr(
     not(target_arch = "wasm32"),
@@ -424,11 +485,16 @@ pub(crate) fn pair(text: String, done: impl FnOnce(Result<(), String>) + 'static
         return done(Err("尚未就绪".to_owned()));
     };
     spawn(async move {
-        done(match pairing.join_next().await {
+        let result = match pairing.join_next().await {
             Some(Ok(Ok(()))) => Ok(()),
             Some(Ok(Err(failure))) => Err(failure.to_string()),
             _ => Err("内部错误".to_owned()),
-        });
+        };
+        if result.is_ok() {
+            // 没发出去的文字属于原来那台 Mac。
+            global::<Kepts>().update(|kepts| kepts.0.clear());
+        }
+        done(result);
     });
 }
 

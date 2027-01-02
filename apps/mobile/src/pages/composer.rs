@@ -36,15 +36,15 @@ pub(super) struct Field {
     caret: Signal<Option<Selection>>,
     /// 光标正在输入框里。
     focused: Signal<bool>,
-    /// 有拼音还没选定，那几个字母还不算 `draft` 里的文字。
+    /// 有拼音还没选定：这时快捷键不改文字，交给输入法处理。手机会把没选定的也报进 `draft`。
     composing: Signal<bool>,
 }
 
 impl Field {
-    /// 一个空的输入框。
-    pub(super) fn new() -> Self {
+    /// 写 `draft` 的输入框。
+    pub(super) fn new(draft: Signal<String>) -> Self {
         Self {
-            draft: signal(String::new()),
+            draft,
             element: element_ref(),
             caret: signal(None),
             focused: signal(false),
@@ -92,7 +92,7 @@ impl Field {
 /// - `enters`：发送按钮这时是不是“回车”。
 /// - `closed`：会话已经关闭。全屏编辑这时收起，露出会话页上的说明。
 /// - `blocked`：现在不能发送。
-/// - `enter`：按一次回车。
+/// - `enter`：按钮是“回车”时点它做什么。
 /// - `submit`：发送 `draft`。
 pub(super) fn composer(
     field: Field,
@@ -253,6 +253,7 @@ pub(super) fn composer(
                     draft,
                     // 展开时把光标带过去，收起时带回来。
                     caret.get_untracked().map(|at| at.end),
+                    enters,
                     blocked,
                     close,
                     from_full.clone(),
@@ -310,11 +311,13 @@ fn floating(
 /// 全屏编辑：整个屏幕都是输入框，上面一行是“收起”和“发送”。这里的回车键是换行。
 ///
 /// - `caret`：打开时光标放在第几个字(UTF-16)，为空时放在最后。
+/// - `enters`：会话页上的按钮这时是“回车”，发的不是这里写的内容，所以不能发送，先收起。
 /// - `close`：收起，系统的返回键也是它。参数是这时光标在第几个字。
 /// - `submit`：发送 `draft`。发送前先收起，结果和失败的原因都在会话页上看。
 fn full_editor(
     draft: Signal<String>,
     caret: Option<u32>,
+    enters: Memo<bool>,
     blocked: impl Fn() -> bool + Copy + 'static,
     close: impl Fn(Option<u32>) + Copy + 'static,
     submit: impl Fn() + 'static,
@@ -367,9 +370,10 @@ fn full_editor(
                         .child(
                             button()
                                 .test_id("full-submit")
-                                // 空着发送等于按一次回车，在这里不是用户要的。
                                 .disabled(move || {
-                                    blocked() || draft.with(|draft| draft.trim().is_empty())
+                                    blocked()
+                                        || enters.get()
+                                        || draft.with(|draft| draft.trim().is_empty())
                                 })
                                 .on_press(move || {
                                     collapse();

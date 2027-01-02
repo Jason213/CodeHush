@@ -1,5 +1,7 @@
 //! 看一个会话时的判断：先看哪一种内容、什么时候不换掉屏幕上的内容、发送以后怎么收尾。
 
+use std::time::Duration;
+
 use ch_proto::{AgentKind, ErrorCode, Response, Session};
 
 use crate::outgoing_text;
@@ -37,11 +39,17 @@ pub fn opening_tab(waiting: Option<Waiting>) -> Tab {
     }
 }
 
+/// 确认框的选项显示出来以后，至少过这么久，回车才算答复。
+///
+/// 看清选项再按不会这么快；更快的是连点的第二下，局域网里它到的时候下一个确认框可能刚显示出来。
+pub const CHOICES_SETTLE: Duration = Duration::from_millis(500);
+
 /// 输入框右边的按钮这时是不是“回车”；不是就是“发送”。
 ///
 /// 画面里开着确认框时，输入框里有字也是回车：这时文字发不进去，选好的选项要靠它提交。
-pub fn presses_enter(draft: &str, tab: Tab, waiting: Option<Waiting>) -> bool {
-    draft.is_empty() || (tab == Tab::Terminal && waiting == Some(Waiting::Confirm))
+/// 上一段文字已经输入到会话里、还没有提交(`unsubmitted`)时也是：先把它提交了，后写的不接在它后面一起发。
+pub fn presses_enter(draft: &str, unsubmitted: bool, tab: Tab, waiting: Option<Waiting>) -> bool {
+    draft.is_empty() || unsubmitted || (tab == Tab::Terminal && waiting == Some(Waiting::Confirm))
 }
 
 /// 用户正选着文字，先不换掉屏幕上的内容：一换，选区就没了，要复制的那几行也可能不见。
@@ -74,8 +82,12 @@ pub fn fitted(ratio: f32, width: f32, height: f32) -> (f32, f32) {
     }
 }
 
-/// 发送成功以后输入框里该剩下什么。等应答期间接着写的内容要留着，`sent` 是已经发出去的那段。
+/// 发送成功以后输入框里该剩下什么。等应答期间接着写的内容要留着，`sent` 是已经发出去的那段；
+/// 只是给上一段补提交时它是空的，输入框里的原样留着。
 pub fn unsent(draft: &str, sent: &str) -> String {
+    if sent.is_empty() {
+        return draft.to_owned();
+    }
     outgoing_text(draft)
         .strip_prefix(sent)
         .map_or_else(|| draft.to_owned(), str::to_owned)
@@ -163,6 +175,12 @@ mod tests {
     }
 
     #[test]
+    fn submitting_the_previous_text_leaves_the_draft_as_it_is() {
+        // 用拼音写到一半时，里面有 iOS 分段用的 U+2006。
+        assert_eq!(unsent("ni\u{2006}hao", ""), "ni\u{2006}hao");
+    }
+
+    #[test]
     fn what_was_typed_while_sending_stays_in_the_box() {
         assert_eq!(unsent("第一句", "第一句"), "");
         assert_eq!(unsent("第一句\n第二句", "第一句"), "\n第二句");
@@ -182,13 +200,21 @@ mod tests {
     #[test]
     fn a_dialog_can_be_answered_with_a_draft_left_in_the_input() {
         let confirm = Some(Waiting::Confirm);
-        assert!(presses_enter("", Tab::Conversation, None));
-        assert!(!presses_enter("没写完的话", Tab::Terminal, None));
-        assert!(presses_enter("没写完的话", Tab::Terminal, confirm));
+        // 上一段只输入了没提交：先补回车，后写的留着。
+        assert!(presses_enter("后写的话", true, Tab::Conversation, None));
+        assert!(presses_enter("", false, Tab::Conversation, None));
+        assert!(!presses_enter("没写完的话", false, Tab::Terminal, None));
+        assert!(presses_enter("没写完的话", false, Tab::Terminal, confirm));
         // 看对话时看不到选中的是哪一项，不替用户提交。
-        assert!(!presses_enter("没写完的话", Tab::Conversation, confirm));
         assert!(!presses_enter(
             "没写完的话",
+            false,
+            Tab::Conversation,
+            confirm
+        ));
+        assert!(!presses_enter(
+            "没写完的话",
+            false,
             Tab::Terminal,
             Some(Waiting::Answer)
         ));

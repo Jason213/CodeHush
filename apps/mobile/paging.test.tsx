@@ -209,6 +209,19 @@ test("往上翻的内容接在上面，眼前看的不动", async () => {
   await swipe(-100);
   await pause(3000);
   expect(screen().includes("Do you want to proceed")).toBe(true);
+  // 滑上去以后看不到选项：点回车先回到选项那里，连点的第二下也不算，看清了再点才是答复。
+  // 苹果模拟器点得慢，第二下已经不算连点，就不试。
+  await app.scroll("id:terminal-screen", -400);
+  expect(below()).toBeGreaterThan(200);
+  const returned = Date.now();
+  await app.press("role:button[回车]");
+  if (Date.now() - returned < 300) await app.press("role:button[回车]");
+  await pause(3000);
+  expect(below()).toBeLessThan(20);
+  expect(screen().includes("Do you want to proceed")).toBe(true);
+  await app.press("role:button[回车]");
+  await app.waitUntil(() => screen().includes("已经推送到远程"), { timeout: 10000 });
+  expect(screen()).not.toContain("又收到一次回车");
   await leave();
 
   // 看历史的时候 agent 退出了：换成普通终端现在的画面。

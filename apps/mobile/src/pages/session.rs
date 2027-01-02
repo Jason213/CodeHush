@@ -9,8 +9,8 @@ use ch_client::{
     paging::{LINES, Paging, Turn, more_lines, returns_to_latest},
     screen::{Passage, joined, passages, with_earlier, without_pinned},
     viewing::{
-        Tab, Waiting, failure, holds_still, keeps_reading, opening_tab, presses_enter,
-        session_gone, still_at_end, unsent,
+        CHOICES_SETTLE, Tab, Waiting, failure, holds_still, keeps_reading, opening_tab,
+        presses_enter, session_gone, still_at_end,
     },
 };
 use ch_proto::{Key, MAX_TERMINAL_LINES, Request, Response, Speaker};
@@ -630,12 +630,11 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
     let screen = signal(String::new());
     // Mac 上现在的一屏原文。屏幕上显示的可能是接起来的几页，不能拿来判断翻没翻动。
     let raw = signal(String::new());
-    let field = Field::new();
-    let draft = field.draft;
+    let kept = state::kept(&surface_id);
+    let (draft, sending) = (kept.draft, kept.sending);
+    let field = Field::new(draft);
     let notice = signal(None::<String>);
     let closed = signal(false);
-    // 输入框里的文字已经发出去，还在等 Mac 应答。
-    let sending = signal(false);
     let terminal = element_ref();
     // 读到的对话记录；没有记录，或还没读到时为空。
     let conversation = signal(None::<Conversation>);
@@ -724,11 +723,33 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
         let waiting = waiting.clone();
         move || waiting() == Some(Waiting::Confirm)
     });
+    // 确认框弹出以后，它的选项已经读到、显示了一会儿：这时回车才能用来答复。
+    let choices = stored(false);
+    // 在等第几次的选项：之前要的画面晚到时，不能当成这一次的。
+    let awaited = stored(0u32);
+    let await_choices = move || {
+        choices.replace(false);
+        awaited.replace(awaited.get().wrapping_add(1));
+    };
+    let problem = move || {
+        notice.get().or_else(|| {
+            if !state::input_allowed() {
+                Some("Mac 已关闭手机输入".to_owned())
+            } else {
+                // 有确认框时先说怎么答复，这时的回车不是提交上一段。
+                (kept.unsubmitted.get() && !confirming.get())
+                    .then(|| "文字已输入到会话里，但没有提交，请点“回车”提交".to_owned())
+            }
+        })
+    };
     // 读终端画面。`turn` 是刚请 agent 翻了页、要读翻完以后的那一屏；平时的刷新没有。
     let read_terminal = {
         let (surface_id, held) = (surface_id.clone(), held.clone());
         move |turn: Option<Turn>| {
             let asked = lines.get_untracked();
+            // 确认框弹出之前、答复还没送到时要的画面里，没有要答复的选项。
+            let expected =
+                (confirming.get_untracked() && !sending.get_untracked()).then(|| awaited.get());
             let request = Request::ReadTerminal {
                 surface_id: surface_id.clone(),
                 lines: asked,
@@ -833,6 +854,15 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
                 if settle || left {
                     follow.to_end(&terminal);
                 }
+                if let Some(this) = expected {
+                    page.run(|| {
+                        set_timeout(CHOICES_SETTLE, move || {
+                            if this == awaited.get() {
+                                choices.replace(true);
+                            }
+                        });
+                    });
+                }
             });
         }
     };
@@ -863,6 +893,7 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
             follow.restart();
             if this == Tab::Terminal {
                 // 看对话时不读终端，手里那份是旧的：先清掉再读，免得照着过时的画面选选项。
+                await_choices();
                 screen.set(String::new());
                 raw.set(String::new());
                 paging.update(Paging::look_afresh);
@@ -1018,49 +1049,50 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
             read_latest();
         }
     };
+    // 确认框弹出或消失以后，之前的画面都不算数；弹出时立刻去读，不等下一次刷新。
+    effect({
+        let read_latest = read_latest.clone();
+        move || {
+            let confirming = confirming.get();
+            await_choices();
+            if confirming && tab.get_untracked() == Tab::Terminal {
+                let read_latest = read_latest.clone();
+                set_timeout(Duration::ZERO, read_latest);
+            }
+        }
+    });
     refresh();
     set_interval(REFRESH, refresh.clone());
 
-    // 发出一个请求；成功后清掉提示并立刻刷新，失败时显示原因。`sent` 是取自输入框的文字，按键没有。
-    let send =
-        {
+    // 准备发出一个请求，得到收尾的办法：成功后清掉提示并立刻刷新，失败时显示原因。
+    let landing = {
+        let refresh = refresh.clone();
+        move |request: &Request| {
             let refresh = refresh.clone();
-            move |request: Request, sent: Option<String>| {
-                let refresh = refresh.clone();
-                let latest = returns_to_latest(&request);
-                paging.update(Paging::stay);
-                call(page, request, move |result| {
-                    if sent.is_some() {
-                        sending.set(false);
-                    }
-                    match result {
-                        Ok(done @ (Response::Done | Response::Typed)) => {
-                            if let Some(sent) = &sent {
-                                draft.set(unsent(&draft.get_untracked(), sent));
-                            }
-                            notice.set((done == Response::Typed).then(|| {
-                                "文字已输入到会话里，但没有提交，请点“回车”提交".to_owned()
-                            }));
-                            // 要看 Mac 上现在的画面了。只输入没提交时，agent 还停在翻到的那一屏。
-                            paging.update(|pages| {
-                                pages.look_afresh();
-                                if latest && done == Response::Done {
-                                    (pages.up, pages.shown, pages.marked) = (0, 0, false);
-                                }
-                            });
-                            let area = match tab.get_untracked() {
-                                Tab::Conversation => &chat,
-                                Tab::Terminal => &terminal,
-                            };
-                            follow.deselect(area);
-                            follow.to_end(area);
-                            refresh();
+            let latest = returns_to_latest(request);
+            paging.update(Paging::stay);
+            move |result| match result {
+                Ok(done @ (Response::Done | Response::Typed)) => {
+                    notice.set(None);
+                    // 要看 Mac 上现在的画面了。只输入没提交时，agent 还停在翻到的那一屏。
+                    paging.update(|pages| {
+                        pages.look_afresh();
+                        if latest && done == Response::Done {
+                            (pages.up, pages.shown, pages.marked) = (0, 0, false);
                         }
-                        other => notice.set(failure(other)),
-                    }
-                });
+                    });
+                    let area = match tab.get_untracked() {
+                        Tab::Conversation => &chat,
+                        Tab::Terminal => &terminal,
+                    };
+                    follow.deselect(area);
+                    follow.to_end(area);
+                    refresh();
+                }
+                other => notice.set(failure(other)),
             }
-        };
+        }
+    };
     let disabled = move || closed.get() || !state::input_allowed();
     // 占满整屏的 agent 界面，cmux 手里只有眼前这一屏，更早的内容要请 agent 自己翻出来。
     let can_page = {
@@ -1113,8 +1145,12 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
     });
     // 按键不受“输入会打扰”的限制：终端里的对话框靠方向键和回车来答复。
     let press_key = {
-        let send = send.clone();
-        move |key: Key| send(key_request(key), None)
+        let (key_request, landing) = (key_request.clone(), landing.clone());
+        move |key: Key| {
+            let request = key_request(key);
+            let landed = landing(&request);
+            call(page, request, landed);
+        }
     };
 
     let key_button = {
@@ -1159,33 +1195,71 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
         }
     };
 
-    let submit = {
-        let (surface_id, workspace_id, send, press_key) = (
-            surface_id.clone(),
-            workspace_id.clone(),
-            send.clone(),
-            press_key.clone(),
-        );
+    // 把输入框里的文字交给会话并提交。上一段还没有提交时只提交它，后写的留着：空的文字由 Mac 按一次回车，
+    // 按之前会先看有没有确认框，不会把刚弹出来的答复了。
+    let send_draft = {
+        let (surface_id, workspace_id) = (surface_id.clone(), workspace_id.clone());
+        let landing = landing.clone();
         move || {
-            // 上一次还没有应答：再发一遍会在会话里提交两次。
-            if disabled() || sending.get_untracked() {
-                return;
-            }
-            let text = outgoing_text(&draft.get_untracked());
-            // 输入框空着时就是一次回车：答复对话框、提交已经在终端里的输入都靠它。
-            if text.is_empty() {
-                press_key(Key::Enter);
-                return;
-            }
+            let text = if kept.unsubmitted.get_untracked() {
+                String::new()
+            } else {
+                outgoing_text(&draft.get_untracked())
+            };
             let request = Request::SendText {
                 surface_id: surface_id.clone(),
                 workspace_id: workspace_id.clone(),
                 text: text.clone(),
                 submit: true,
             };
-            sending.set(true);
-            // 发送失败时保留输入框里的文字。
-            send(request, Some(text));
+            let landed = landing(&request);
+            page.run(|| state::deliver(kept, request, Some(text), landed));
+        }
+    };
+    // 按一次回车。有确认框时它就是答复，看得到选项才发；上一次发的还没有应答时也不发，
+    // 免得把随后弹出的确认框答复了。
+    let enter = {
+        let (show, send_draft) = (show.clone(), send_draft.clone());
+        move || {
+            if disabled() || sending.get_untracked() {
+                return;
+            }
+            if !confirming.get_untracked() {
+                if kept.unsubmitted.get_untracked() {
+                    return send_draft();
+                }
+                return press_key(Key::Enter);
+            }
+            // 在“对话”里看不到选项，先转过去。
+            if tab.get_untracked() == Tab::Conversation {
+                return show(Tab::Terminal);
+            }
+            // 往上滑去看前面的说明了，先回到选项那里；选项重新露出来，要重新等它显示够久。
+            if !follow.at_end.get_untracked() {
+                await_choices();
+                follow.to_end(&terminal);
+                return read_latest();
+            }
+            if !choices.get() {
+                return;
+            }
+            await_choices();
+            let request = key_request(Key::Enter);
+            let landed = landing(&request);
+            page.run(|| state::deliver(kept, request, None, landed));
+        }
+    };
+    let submit = {
+        let enter = enter.clone();
+        move || {
+            // 输入框空着时就是一次回车：答复对话框、提交已经在终端里的输入都靠它。
+            if draft.with_untracked(String::is_empty) {
+                return enter();
+            }
+            // 上一次还没有应答：再发一遍会在会话里提交两次。
+            if !disabled() && !sending.get_untracked() {
+                send_draft();
+            }
         }
     };
     let to_latest = turn_page.clone();
@@ -1197,7 +1271,9 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
         let waiting = waiting.clone();
         move || waiting_hint(tab.get(), waiting())
     };
-    let enters = computed(move || draft.with(|draft| presses_enter(draft, tab.get(), waiting())));
+    let enters = computed(move || {
+        draft.with(|draft| presses_enter(draft, kept.unsubmitted.get(), tab.get(), waiting()))
+    });
     // agent 会随手改会话的标题，所以跟着清单走；清单里没有时用打开时的。
     let heading = {
         let (surface_id, opened) = (surface_id.clone(), title.clone());
@@ -1625,16 +1701,12 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
                     },
                 ))
                 .child(when(
-                    move || notice.with(Option::is_some) || !state::input_allowed(),
+                    move || problem().is_some(),
                     move || {
                         view().px_4().pt_2().child(
-                            text(move || {
-                                notice
-                                    .get()
-                                    .unwrap_or_else(|| "Mac 已关闭手机输入".to_owned())
-                            })
-                            .text_size(px(13.0))
-                            .text_color(move || theme().destructive),
+                            text(move || problem().unwrap_or_default())
+                                .text_size(px(13.0))
+                                .text_color(move || theme().destructive),
                         )
                     },
                 ))
@@ -1686,7 +1758,7 @@ pub(crate) fn session(surface_id: String, workspace_id: String, title: String) -
                     enters,
                     closed,
                     move || disabled() || sending.get(),
-                    move || press_key(Key::Enter),
+                    enter,
                     submit,
                 ))
                 .child(when(

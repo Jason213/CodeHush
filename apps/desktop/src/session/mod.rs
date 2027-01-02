@@ -13,7 +13,10 @@ use ch_client::{
     Conversation, ConversationRow,
     paging::{LINES, Paging, Turn, more_lines, returns_to_latest},
     screen::{Passage, joined, passages, with_earlier, without_pinned},
-    viewing::{Tab, Waiting, failure, holds_still, keeps_reading, opening_tab, session_gone},
+    viewing::{
+        CHOICES_SETTLE, Tab, Waiting, failure, holds_still, keeps_reading, opening_tab,
+        session_gone,
+    },
 };
 use ch_proto::{Key, MAX_TERMINAL_LINES, Request, Response};
 use nsh_base::{ButtonElement, button, theme, title_bar};
@@ -91,7 +94,7 @@ pub(crate) struct Viewer {
     /// 上一次操作没有办成的原因，或要用户接着做什么。
     notice: Signal<Option<String>>,
     waiting: Memo<Option<Waiting>>,
-    /// 确认框弹出以后读到的画面已经显示出来：看得到选项，回车才算答复。
+    /// 确认框弹出以后读到的画面已经显示了一会儿：看得到选项，回车才算答复。
     choices: Stored<bool>,
     /// 第几次重新等选项显示出来。更早发起的读屏里可能还是上一个确认框，不算数。
     asked: Stored<u32>,
@@ -506,7 +509,13 @@ impl Viewer {
             self.terminal.to_end();
         }
         if reveal {
-            self.choices.replace(true);
+            self.page.run(|| {
+                set_timeout(CHOICES_SETTLE, move || {
+                    if choices == Some(self.asked.get()) {
+                        self.choices.replace(true);
+                    }
+                });
+            });
         }
     }
 
@@ -659,6 +668,12 @@ impl Viewer {
             .with(|target| state::sending(&target.surface_id))
     }
 
+    /// 正在看的会话里有文字输入进去了，还没有提交。
+    fn unsubmitted(self) -> bool {
+        self.target
+            .with(|target| state::unsubmitted(&target.surface_id))
+    }
+
     /// 之前的画面不算数了：再读到一份、显示出来以后，回车才能答复确认框。
     fn await_choices(self) {
         self.choices.replace(false);
@@ -672,18 +687,24 @@ impl Viewer {
             return;
         }
         if !untracked(|| self.confirming()) {
+            // 有一段还没有提交时就是提交它。
+            if untracked(|| self.unsubmitted() && state::input_allowed()) {
+                return self.send();
+            }
             return self.press(Key::Enter);
         }
         // 在“对话”里看不到选项，先转过去。
         if self.tab.get_untracked() == Tab::Conversation {
             return self.show(Tab::Terminal);
         }
+        // 往上滚去看前面的说明了，先回到选项那里；选项重新露出来，要重新等它显示够久。
+        if !self.terminal.at_end.get() {
+            self.await_choices();
+            self.terminal.to_end();
+            return self.read_terminal(None);
+        }
         if !self.choices.get() || !untracked(state::input_allowed) {
             return;
-        }
-        // 往上滚去看前面的说明了，先回到选项那里。
-        if !self.terminal.at_end.get() {
-            return self.terminal.to_end();
         }
         self.await_choices();
         self.turn(Paging::stay);
@@ -709,11 +730,10 @@ impl Viewer {
 
     /// 发送输入框里的文字；空着时就是一次回车，答复确认框、提交已经在终端里的输入都靠它。
     fn submit(self) {
-        let target = self.target.get();
+        let id = self.surface_id();
         let (empty, blocked) = untracked(|| {
-            let id = &target.surface_id;
-            let empty = state::draft(id).is_empty();
-            (empty, !state::input_allowed() || state::sending(id))
+            let empty = state::draft(&id).is_empty();
+            (empty, !state::input_allowed() || state::sending(&id))
         });
         // 上一次还没有应答时再发一遍，会在会话里提交两次。
         if blocked {
@@ -722,6 +742,12 @@ impl Viewer {
         if empty {
             return self.enter();
         }
+        self.send();
+    }
+
+    /// 把输入框里的文字，或上一段还没有提交的，交给会话。
+    fn send(self) {
+        let target = self.target.get();
         self.turn(Paging::stay);
         self.page
             .run(|| state::send_draft(&target, move |result| self.sent(true, result)));
@@ -733,13 +759,11 @@ impl Viewer {
         let Ok(done @ (Response::Done | Response::Typed)) = result else {
             return self.notice.set(failure(result));
         };
-        let typed = done == Response::Typed;
-        self.notice
-            .set(typed.then(|| "文字已输入到会话里，但没有提交，请再按一次回车提交".to_owned()));
+        self.notice.set(None);
         // 要看现在的画面了。只输入没提交时，agent 还停在翻到的那一屏。
         self.turn(|pages| {
             pages.look_afresh();
-            if latest && !typed {
+            if latest && done == Response::Done {
                 (pages.up, pages.shown, pages.marked) = (0, 0, false);
             }
         });
@@ -810,7 +834,8 @@ pub(crate) fn session(selected: Selected, shell: Shell) -> impl IntoElement {
         cursor: viewer.cursor,
         height,
         draft,
-        enters: computed(move || !typed()),
+        // 上一段还没有提交时先提交它。有确认框时提交不了，和平时一样，清空输入框才是回车。
+        enters: computed(move || !typed() || (viewer.unsubmitted() && !viewer.confirming())),
         // 有确认框、又没在打字时，输入框里的方向键和 Esc 也归会话，不用先去点终端。
         lends_keys: computed(move || looking() && viewer.confirming() && !typed()),
         blocked,
@@ -1226,7 +1251,15 @@ fn latest_button(on_press: impl Fn() + 'static) -> impl IntoElement {
 
 /// 输入区上面的一句：上次操作没办成的原因，或对方没有允许输入。
 fn problems(viewer: Viewer) -> impl IntoElement {
-    let reason = move || state::input_refusal().or_else(|| viewer.notice.get());
+    let reason = move || {
+        state::input_refusal()
+            .or_else(|| viewer.notice.get())
+            .or_else(|| {
+                // 有确认框时先说怎么答复，这时的回车不是提交上一段。
+                let typed = viewer.unsubmitted() && !viewer.confirming();
+                typed.then(|| "文字已输入到会话里，但没有提交，请再按一次回车提交".to_owned())
+            })
+    };
     when(
         move || reason().is_some(),
         move || {

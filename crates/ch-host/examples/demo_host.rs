@@ -20,7 +20,8 @@
 //! - `busy`：“接口限流改造”里的 Codex 又输出很多，翻上去时停在原处，离最新的一屏远了约八页
 //! - `steps`：“接口限流改造”里的 Claude Code 换成另一份对话记录，中间有好几页全是工具调用
 //! - `slow`：之后每次读对话记录都多花 1.5 秒；`slow-screen`：之后每次读终端画面、每次收按键都多花 1.8 秒，
-//!   `quick-screen` 恢复
+//!   `quick-screen` 恢复；`slow-send`：之后每次收文字和按键都多花 9 秒(手机 10 秒收不到任何数据就算超时)；
+//!   `no-submit`：之后发来的文字都只输入、不提交。这两个生效以后画面上会写出来
 //! - `draw`：“接口限流改造”里的 Codex 生成一张图，大到要缩小以后才传得下
 //! - `start-codex`：在“日志排查”的终端里启动 Codex；向它发第一句话以后才有对话记录，和真的一样
 //! - `close`：20 秒后关闭“日志排查”里的终端
@@ -699,6 +700,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "slow" => fake.delay_transcripts(Duration::from_millis(1500)),
                 "slow-screen" => fake.delay_terminals(Duration::from_millis(1800)),
                 "quick-screen" => fake.delay_terminals(Duration::ZERO),
+                "slow-send" => {
+                    fake.delay_input(Duration::from_secs(9));
+                    fake.set_text("CTL", "收输入多花 9 秒\n");
+                }
+                "no-submit" => {
+                    fake.break_submit();
+                    fake.set_text("CTL", "收文字不提交\n");
+                }
                 "start-codex" => {
                     fake.set_agent("S3", AgentKind::Codex);
                     fake.set_input_state("S3", idle_agent());

@@ -168,6 +168,7 @@ struct FakeState {
     expired_listings: u32,
     transcript_delay: Duration,
     terminal_delay: Duration,
+    input_delay: Duration,
     // 已经新建过多少个工作区和终端，用来给它们编号。
     created: u32,
     // 新建的工作区要再列几次清单才出现；以及还没出现的工作区各剩几次。
@@ -315,6 +316,11 @@ impl FakeCmux {
         self.lock().terminal_delay = delay;
     }
 
+    /// 让之后每次收文字和按键都多花这么久。
+    pub fn delay_input(&self, delay: Duration) {
+        self.lock().input_delay = delay;
+    }
+
     /// 指定一个会话的对话记录。
     pub fn set_transcript(&self, surface_id: &str, transcript: Transcript) {
         self.lock()
@@ -457,6 +463,8 @@ impl CmuxApi for FakeCmux {
         text: &str,
         submit: bool,
     ) -> Result<bool, CmuxError> {
+        let delay = self.lock().input_delay;
+        tokio::time::sleep(delay).await;
         let mut state = self.lock();
         Self::check(&state, Some(surface_id))?;
         state.sent.push((
@@ -475,7 +483,10 @@ impl CmuxApi for FakeCmux {
     }
 
     async fn send_key(&self, surface_id: &str, key: TerminalKey) -> Result<(), CmuxError> {
-        let delay = self.lock().terminal_delay;
+        let delay = {
+            let state = self.lock();
+            state.terminal_delay.max(state.input_delay)
+        };
         tokio::time::sleep(delay).await;
         let mut state = self.lock();
         Self::check(&state, Some(surface_id))?;

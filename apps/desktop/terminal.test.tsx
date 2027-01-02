@@ -190,6 +190,8 @@ test("按键送到终端，确认框用键盘答复", async () => {
   await focusDraft();
   await app.keyboard.press("down");
   await app.waitUntil(() => !app.shows("text:该会话正在等待确认，请先处理"), { timeout: 10000 });
+  // 选项显示出来半秒以后，回车才算答复。
+  await pause(600);
   await app.keyboard.press("enter");
   await app.waitUntil(() => !app.shows("id:pending-S1"), { timeout: 10000 });
   await shows("已经推送到远程");
@@ -304,16 +306,21 @@ test("往上看更早的内容，再回到最新", async () => {
     expect(below()).toBeGreaterThan(100);
     await shows("Do you want to proceed?");
     await app.waitUntil(() => below() < 20, { timeout: 5000 });
-    // 往上滚去看前面的说明，选项已经看不到了：按回车先回到选项那里，再按才是答复。
+    // 先等第一次的半秒过去，下面按的才是滚回来以后重新算的那一次。
+    await pause(1000);
+    // 往上滚去看前面的说明，选项已经看不到了：按回车先回到选项那里，连按的第二下也不算，看清了再按才是答复。
     await app.wheel("id:terminal-screen", { y: -600 });
     await pause(300);
     expect(below()).toBeGreaterThan(400);
+    await app.keyboard.press("enter");
     await app.keyboard.press("enter");
     await app.waitUntil(() => below() < 20, { timeout: 5000 });
     await pause(1500);
     expect(app.shows("id:pending-S1")).toBe(true);
     await app.keyboard.press("enter");
     await shows("已经推送到远程");
+    await pause(1000);
+    expect(screen()).not.toContain("又收到一次回车");
   }
   // 正看着更早的内容时 agent 退出：换成普通终端现在的画面。
   await control("claude");
