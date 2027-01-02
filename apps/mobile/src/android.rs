@@ -28,6 +28,10 @@ const CHANNEL: &str = "com.longbridge.nsh.notifications";
 /// 后台接收的常驻通知用的渠道。
 const LINK_CHANNEL: &str = "codehush.receiving";
 
+/// 后台接收的常驻通知在状态栏上的图标：应用图标的轮廓，由 `icon-notification.svg` 导出
+/// (`rsvg-convert -w 96 -h 96`)。应用图标的单色那张四周留白多，放到状态栏上太小。
+const NOTICE_ICON: &[u8] = include_bytes!("../icon-notification.png");
+
 /// 在当前线程上做一组 JNI 调用。
 ///
 /// # 错误
@@ -222,14 +226,28 @@ fn link_notice<'a>(env: &mut JNIEnv<'a>, app: &JObject<'_>) -> Result<JObject<'a
     let open = open.l()?;
     let title = env.new_string("正在后台接收待确认提醒")?;
     // 状态栏只取图标的轮廓，用应用图标会变成一个白块。
-    let icon = env.get_static_field("android/R$drawable", "stat_notify_chat", "I")?;
+    let bytes = env.byte_array_from_slice(NOTICE_ICON)?;
+    let icon = env.call_static_method(
+        "android/graphics/drawable/Icon",
+        "createWithData",
+        "([BII)Landroid/graphics/drawable/Icon;",
+        &[
+            JValue::Object(&bytes),
+            JValue::Int(0),
+            JValue::Int(NOTICE_ICON.len() as i32),
+        ],
+    )?;
 
     let mut set = |name: &str, kind: &str, value: JValue<'_, '_>| {
         let signature = format!("({kind})Landroid/app/Notification$Builder;");
         env.call_method(&notice, name, signature, &[value])
             .map(drop)
     };
-    set("setSmallIcon", "I", icon.borrow())?;
+    set(
+        "setSmallIcon",
+        "Landroid/graphics/drawable/Icon;",
+        icon.borrow(),
+    )?;
     set(
         "setContentTitle",
         "Ljava/lang/CharSequence;",
