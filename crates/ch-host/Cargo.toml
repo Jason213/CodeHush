@@ -26,6 +26,7 @@ web-push-native.workspace = true
 p256.workspace = true
 ureq.workspace = true
 base64.workspace = true
+image.workspace = true
 
 [features]
 # 测试用的麦克风替身，供手机端的测试和演示主机使用。

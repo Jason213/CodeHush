@@ -412,6 +412,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "if-addrs",
+ "image",
  "p256",
  "serde",
  "serde_json",
@@ -1535,6 +1536,9 @@ dependencies = [
  "byteorder-lite",
  "moxcms",
  "num-traits",
+ "png",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

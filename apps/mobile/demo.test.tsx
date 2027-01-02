@@ -607,6 +607,17 @@ test("会话列表、更换 Mac、对话、待确认、关闭输入和会话关�
   await app.waitFor("text:全部会话");
   await app.waitUntil(() => !app.shows("id:pending-S2"), { timeout: 10000 });
 
+  // Codex 生成的图，大到要缩小以后才传得下。
+  await control("draw");
+  await leave();
+  await app.press("id:session-S2");
+  await app.waitFor("text:生成图片", { timeout: 20000 });
+  await app.press("id:view-picture");
+  await app.waitFor("id:picture", { timeout: 20000 });
+  await shot("out/demo/07e-codex-picture.png");
+  await leave();
+  await app.waitFor("text:全部会话");
+
   // Mac 关闭手机输入：输入区停用并说明原因，恢复后提示消失。
   await control("input-off");
   await app.waitFor("text:Mac 已关闭手机输入", { timeout: 10000 });

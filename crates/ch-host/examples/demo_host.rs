@@ -21,6 +21,7 @@
 //! - `steps`：“接口限流改造”里的 Claude Code 换成另一份对话记录，中间有好几页全是工具调用
 //! - `slow`：之后每次读对话记录都多花 1.5 秒；`slow-screen`：之后每次读终端画面、每次收按键都多花 1.8 秒，
 //!   `quick-screen` 恢复
+//! - `draw`：“接口限流改造”里的 Codex 生成一张图，大到要缩小以后才传得下
 //! - `start-codex`：在“日志排查”的终端里启动 Codex；向它发第一句话以后才有对话记录，和真的一样
 //! - `close`：20 秒后关闭“日志排查”里的终端
 //! - `close-codex`：20 秒后关闭“接口限流改造”里的 Codex
@@ -208,6 +209,28 @@ fn append_codex_item(path: &Path, item: serde_json::Value) -> std::io::Result<()
         .append(true)
         .open(path)?;
     writeln!(file, "{line}")
+}
+
+/// 一张几 MB 的图：彩色渐变上撒满杂点，四周透明。
+fn large_picture() -> String {
+    let mut seed = 1u32;
+    let picture = image::RgbaImage::from_fn(1536, 1024, |x, y| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let noise = (seed >> 27) as u8;
+        let inside = (100..1436).contains(&x) && (100..924).contains(&y);
+        let alpha = if inside { 255 } else { 0 };
+        image::Rgba([
+            (x / 8) as u8 + noise,
+            (y / 6) as u8 + noise,
+            90 + noise,
+            alpha,
+        ])
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture
+        .write_to(&mut png, image::ImageFormat::Png)
+        .expect("写进内存不会失败");
+    base64::engine::general_purpose::STANDARD.encode(png.into_inner())
 }
 
 /// 仿照 Codex 全屏界面的历史里，一开始有多少条更早的输出。
@@ -748,6 +771,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }),
                     )?;
                 }
+                "draw" => append_codex_item(
+                    &rollout,
+                    json!({
+                        "type": "Extension", "kind": "image_gen.generation", "id": "draw_demo",
+                        "status": "completed", "result": large_picture(),
+                    }),
+                )?,
                 "input-off" => {
                     host.set_input_allowed(false)?;
                     let host = host.clone();

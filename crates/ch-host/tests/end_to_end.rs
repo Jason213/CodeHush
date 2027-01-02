@@ -1,5 +1,6 @@
 //! 手机端与 Mac 端服务的端到端测试：内存承载或本机中继，cmux 用内存里的假实现。
 
+use base64::Engine as _;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -1015,6 +1016,58 @@ async fn an_image_in_the_conversation_is_read_when_the_phone_asks_for_it() {
     assert_eq!(error_code(gone), ErrorCode::BadRequest);
     let closed = read("不存在", &items[0].images[0]).await.unwrap();
     assert_eq!(error_code(closed), ErrorCode::SessionNotFound);
+}
+
+#[tokio::test]
+async fn a_large_picture_codex_made_arrives_smaller() {
+    let mut seed = 1u32;
+    let picture = image::RgbImage::from_fn(900, 600, |_, _| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [r, g, b, _] = seed.to_be_bytes();
+        image::Rgb([r, g, b])
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let png = base64::engine::general_purpose::STANDARD.encode(png.into_inner());
+    assert!(png.len() > 1_048_576, "原图要大到一条信息装不下");
+    let line = serde_json::json!({"type": "event_msg", "payload": {"type": "item_completed", "item": {
+        "type": "Extension", "kind": "image_gen.generation", "id": "i1", "result": png,
+    }}});
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), format!("{line}\n")).unwrap();
+    let world = world().await;
+    world.fake.set_transcript(
+        "S1",
+        Transcript {
+            path: file.path().to_owned(),
+            format: TranscriptFormat::Codex,
+        },
+    );
+    let client = world.pair(&Identity::generate().unwrap()).await.unwrap();
+    let page = client
+        .request(Request::ReadConversation {
+            surface_id: "S1".to_owned(),
+            before: None,
+        })
+        .await
+        .unwrap();
+    let Response::Conversation { items, .. } = page else {
+        panic!("应答类型不对");
+    };
+
+    let read = client
+        .request(Request::ReadImage {
+            surface_id: "S1".to_owned(),
+            image: items[0].images[0].clone(),
+        })
+        .await
+        .unwrap();
+
+    let Response::Image { mime, data } = read else {
+        panic!("应答类型不对");
+    };
+    assert_eq!(mime, "image/jpeg");
+    assert!(!data.is_empty() && data.len() < png.len());
 }
 
 #[tokio::test(start_paused = true)]

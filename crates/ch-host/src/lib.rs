@@ -3,6 +3,7 @@
 mod folders;
 mod launch;
 mod mic;
+mod picture;
 mod push;
 mod runtime;
 mod site;
@@ -50,8 +51,6 @@ pub use tunnel::{Tailscale, ThisMac, Tunnel, WebProblem};
 const MAX_INPUT_BYTES: usize = 100_000;
 /// 一次返回的终端文字上限，超过时只保留末尾。留出余量给信息的其他字段。
 const MAX_TERMINAL_BYTES: usize = 900_000;
-/// 一张图片编码后最多多少字节，超过的一条信息装不下。实测 agent 的记录里最大的约 670 KB。
-const MAX_IMAGE_BYTES: usize = 900_000;
 /// 握手必须在这段时间内完成。
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// 手机超过这么久没有发来任何信息就当作已经断开。手机在线时每 15 秒探测一次连接；
@@ -877,14 +876,17 @@ impl<C: CmuxApi> HostService<C> {
                     Ok(transcript) => transcript,
                     Err(failure) => return cmux_failure(failure),
                 };
-                match transcript.map(|transcript| ch_cmux::read_image(&transcript, &image)) {
-                    Some(Ok(Some(image))) if image.data.len() > MAX_IMAGE_BYTES => {
-                        error(ErrorCode::TooLarge, "图片太大，请在 Mac 上查看")
-                    }
-                    Some(Ok(Some(image))) => Response::Image {
+                // 读一张几 MB 的图再缩小要占满处理器几十毫秒，放到专门的线程上，不卡住别的连接。
+                let read = tokio::task::spawn_blocking(move || {
+                    let image = ch_cmux::read_image(&transcript?, &image).ok()??;
+                    Some(picture::fitted(image))
+                });
+                match read.await {
+                    Ok(Some(Some(image))) => Response::Image {
                         mime: image.mime,
                         data: image.data,
                     },
+                    Ok(Some(None)) => error(ErrorCode::TooLarge, "图片太大，请在 Mac 上查看"),
                     _ => error(ErrorCode::BadRequest, "这张图片已经读不到了"),
                 }
             }

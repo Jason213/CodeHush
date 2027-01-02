@@ -25,6 +25,7 @@ snow = "0.10"
 unicode-segmentation = "1"
 uuid = { version = "1", features = ["v4", "serde"] }
 base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tokio-tungstenite = "0.29"
 if-addrs = "0.13"

@@ -13,8 +13,11 @@ use serde_json::Value;
 
 /// 一次读取的字节数。
 const CHUNK_BYTES: u64 = 256 * 1024;
-/// 一行比一段还长时，段长最多放大到多少倍(4 MiB)。带图片的行常常有几百 KB；再长的行跳过。
-const MAX_GROWTH: u64 = 16;
+/// 一行比一段还长时，段长最多放大到多少倍(8 MiB)。带图片的行常常有几百 KB，Codex 生成的图实测到过 5 MB；
+/// 再长的行跳过。
+const MAX_GROWTH: u64 = 32;
+/// Codex 生成图片这件事在记录里的种类。
+const CODEX_PICTURE: &str = "image_gen.generation";
 /// 为了找到可显示的内容，一次读取最多往回取多少段。
 const MAX_CHUNKS: usize = 64;
 /// 一页读够这么多条就不再往前读。真实记录里一段常常只有十来条。
@@ -130,14 +133,21 @@ pub fn read_image(transcript: &Transcript, id: &str) -> io::Result<Option<Transc
     let Ok(record) = serde_json::from_slice::<Value>(&line) else {
         return Ok(None);
     };
-    Ok(claude_content(&record)
-        .and_then(|(_, content)| claude_images(content).nth(index))
-        .and_then(|source| {
-            Some(TranscriptImage {
-                mime: source["media_type"].as_str()?.to_owned(),
-                data: source["data"].as_str()?.to_owned(),
-            })
-        }))
+    let found = match transcript.format {
+        TranscriptFormat::ClaudeCode => claude_content(&record)
+            .and_then(|(_, content)| claude_images(content).nth(index))
+            .and_then(|source| Some((source["media_type"].as_str()?, source["data"].as_str()?))),
+        // 一行只有一张。记录里不写类型，实测都是 PNG。
+        TranscriptFormat::Codex => Some(&record["payload"]["item"])
+            .filter(|item| item["kind"] == CODEX_PICTURE && index == 0)
+            .and_then(|item| item["result"].as_str())
+            .filter(|data| !data.is_empty())
+            .map(|data| ("image/png", data)),
+    };
+    Ok(found.map(|(mime, data)| TranscriptImage {
+        mime: mime.to_owned(),
+        data: data.to_owned(),
+    }))
 }
 
 fn read_page_with(
@@ -148,7 +158,7 @@ fn read_page_with(
 ) -> io::Result<TranscriptPage> {
     let parse: fn(&[u8]) -> ParsedLine = match transcript.format {
         TranscriptFormat::ClaudeCode => parse_claude_line,
-        TranscriptFormat::Codex => |line| (parse_codex_line(line), 0),
+        TranscriptFormat::Codex => parse_codex_line,
     };
     let mut file = File::open(&transcript.path)?;
     let len = file.metadata()?.len();
@@ -454,6 +464,11 @@ pub(crate) struct CodexItem {
     command: Vec<String>,
     #[serde(default)]
     changes: BTreeMap<String, IgnoredAny>,
+    /// 扩展工具做的事，种类写在这里，如 [`CODEX_PICTURE`]。
+    #[serde(default, rename = "kind")]
+    extension: String,
+    /// 生成的图片，Base64 编码。只看有没有，内容用 [`read_image`] 读取。
+    result: Option<IgnoredAny>,
     /// 这条信息里向用户提的问题，文字和选项在 `content` 里也有一份。
     pub(crate) questions: Option<Vec<IgnoredAny>>,
 }
@@ -503,17 +518,22 @@ pub(crate) fn question_replies(text: &str) -> Option<Vec<QuestionReply>> {
 ///
 /// 同一段对话在记录里有两份：给模型的一份(`response_item`)和界面事件(`event_msg` 里的 `item_completed`)。
 /// 只取后一份：它不含程序注入的环境说明，执行的命令和改动的文件也是现成的。
-fn parse_codex_line(line: &[u8]) -> Vec<(Speaker, String)> {
+fn parse_codex_line(line: &[u8]) -> ParsedLine {
     let Ok(record) = serde_json::from_slice::<CodexRecord>(line) else {
-        return Vec::new();
+        return ParsedLine::default();
     };
     let Some(item) = record
         .payload
         .item
         .filter(|_| record.payload.kind == "item_completed")
     else {
-        return Vec::new();
+        return ParsedLine::default();
     };
+    // 没有生成成功时 `result` 是空的。
+    if item.extension == CODEX_PICTURE {
+        let images = usize::from(item.result.is_some());
+        return (vec![(Speaker::Tool, "生成图片".to_owned())], images);
+    }
     let texts = |speaker| {
         item.content
             .iter()
@@ -521,7 +541,7 @@ fn parse_codex_line(line: &[u8]) -> Vec<(Speaker, String)> {
             .collect()
     };
     let tool = |summary: String| vec![(Speaker::Tool, clip(summary.trim(), MAX_SUMMARY_CHARS))];
-    match item.kind.as_str() {
+    let items = match item.kind.as_str() {
         "UserMessage" => match item
             .content
             .first()
@@ -552,7 +572,8 @@ fn parse_codex_line(line: &[u8]) -> Vec<(Speaker, String)> {
         },
         // 思考过程、压缩上下文等不显示。
         _ => Vec::new(),
-    }
+    };
+    (items, 0)
 }
 
 /// 一条登记的记录是不是属于这个会话。
@@ -1341,6 +1362,53 @@ mod tests {
             ]
         );
         assert_eq!(page.next_before, None);
+    }
+
+    #[test]
+    fn a_picture_codex_made_is_listed_and_read_on_demand() {
+        // 实测一张图连同其他字段有 5 MB，也要读得到。
+        let picture = "A".repeat(5_200_000);
+        let made = |result: serde_json::Value| {
+            codex_item(json!({
+                "type": "Extension", "kind": "image_gen.generation", "id": "i1",
+                "status": "completed", "result": result, "savedPath": "/tmp/a.png",
+            }))
+        };
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let content = [
+            made(json!(picture)),
+            made(json!(null)),
+            codex_item(
+                json!({"type": "Extension", "kind": "web.search", "id": "w1", "results": []}),
+            ),
+        ];
+        std::fs::write(file.path(), content.join("\n") + "\n").unwrap();
+        let transcript = Transcript {
+            path: file.path().to_owned(),
+            format: TranscriptFormat::Codex,
+        };
+
+        let items = read_page(&transcript, None).unwrap().items;
+
+        let listed: Vec<_> = items
+            .iter()
+            .map(|item| (item.speaker, item.text.as_str(), item.images.len()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (Speaker::Tool, "生成图片", 1),
+                (Speaker::Tool, "生成图片", 0)
+            ]
+        );
+        let image = read_image(&transcript, &items[0].images[0]).unwrap();
+        assert_eq!(
+            image,
+            Some(TranscriptImage {
+                mime: "image/png".to_owned(),
+                data: picture,
+            })
+        );
     }
 
     #[test]
