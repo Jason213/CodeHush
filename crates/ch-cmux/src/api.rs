@@ -16,8 +16,8 @@ use crate::model::{
 };
 use crate::rpc::RpcClient;
 use crate::transcript::{
-    OpenFiles, Said, Transcript, TranscriptFormat, active_claude_transcript, live_codex_pid,
-    main_rollouts, open_files, said_in, shown_on_screen,
+    OpenFiles, Said, Transcript, TranscriptFormat, active_claude_transcript, claude_session,
+    claude_transcript, live_codex_pid, main_rollouts, open_files, said_in, shown_on_screen,
 };
 
 /// 等 cmux 命令行多久。
@@ -147,6 +147,8 @@ pub struct SocketCmux {
     rpc: RpcClient,
     /// cmux 命令行，有的事只能交给它做，见 [`SocketCmux::command`]。
     cli: PathBuf,
+    /// Claude Code 存放会话和对话记录的目录。
+    claude: PathBuf,
     /// 随会话清单的请求带上的序号，换一个就能绕开 cmux 的缓存。
     listing: AtomicU64,
     /// 几个 Codex 共用后台时，各个终端的画面上认出来的是哪一段对话：Codex 的进程号、认出来的时间和记录文件。
@@ -242,7 +244,7 @@ fn agents_in_terminals(top: &Value) -> HashMap<String, (AgentKind, u32)> {
 /// 手机上看的对话从哪里读。
 #[derive(Debug, PartialEq, Eq)]
 enum Conversation {
-    /// Claude Code 的记录文件。
+    /// Claude Code 的记录文件，按 cmux 的登记。
     Claude(PathBuf),
     /// 这个 Codex 进程的主对话。
     Codex(u32),
@@ -291,6 +293,7 @@ impl SocketCmux {
         Self {
             rpc,
             cli: cli_path().into(),
+            claude: std::env::home_dir().unwrap_or_default().join(".claude"),
             // 从当前时间算起：重启以后不会又用到上次用过的序号。
             listing: AtomicU64::new(
                 SystemTime::now()
@@ -695,25 +698,33 @@ impl CmuxApi for SocketCmux {
     }
 
     async fn transcript(&self, surface_id: &str) -> Result<Option<Transcript>, CmuxError> {
-        let list = agent_sessions(Some(surface_id)).await?;
         let running = self.running_agents().await.unwrap_or_default();
-        Ok(
-            match conversation(&list, surface_id, running.get(surface_id).copied()) {
-                Some(Conversation::Claude(path)) => Some(Transcript {
+        let running = running.get(surface_id).copied();
+        if let Some((AgentKind::ClaudeCode, pid)) = running
+            && let Some(session_id) = claude_session(&self.claude, pid)
+        {
+            let path = claude_transcript(&self.claude, &session_id);
+            return Ok(path.map(|path| Transcript {
+                path,
+                format: TranscriptFormat::ClaudeCode,
+            }));
+        }
+        let list = agent_sessions(Some(surface_id)).await?;
+        Ok(match conversation(&list, surface_id, running) {
+            Some(Conversation::Claude(path)) => Some(Transcript {
+                path,
+                format: TranscriptFormat::ClaudeCode,
+            }),
+            Some(Conversation::Codex(pid)) => {
+                let only = HashMap::from([(surface_id.to_owned(), pid)]);
+                let path = self.codex_rollouts(&only).await.remove(surface_id);
+                path.map(|path| Transcript {
                     path,
-                    format: TranscriptFormat::ClaudeCode,
-                }),
-                Some(Conversation::Codex(pid)) => {
-                    let only = HashMap::from([(surface_id.to_owned(), pid)]);
-                    let path = self.codex_rollouts(&only).await.remove(surface_id);
-                    path.map(|path| Transcript {
-                        path,
-                        format: TranscriptFormat::Codex,
-                    })
-                }
-                None => None,
-            },
-        )
+                    format: TranscriptFormat::Codex,
+                })
+            }
+            None => None,
+        })
     }
 
     async fn agents(&self) -> Result<Agents, CmuxError> {
@@ -997,6 +1008,53 @@ mod tests {
             leading_codex(&list, &resumed),
             HashMap::from([("S1".to_owned(), 99)])
         );
+    }
+
+    /// 在 Claude Code 里换到另一段对话以后，cmux 登记的可能还是原来那段，所以以进程自己写的为准。
+    #[tokio::test]
+    async fn a_running_claude_code_tells_which_conversation_it_is_in() {
+        let server = FakeCmuxServer::start(|method, _| match method {
+            "system.top" => FakeReply::Ok(json!({
+                "coding_agents": [{"id": "claude", "resources": {"pids": [21, 31]}}],
+                "windows": [{"workspaces": [{"panes": [{"surfaces": [
+                    {"id": "S1", "resources": {"pids": [20, 21]}},
+                    {"id": "S2", "resources": {"pids": [30, 31]}},
+                ]}]}]}],
+            })),
+            _ => unknown(),
+        });
+        let claude = tempfile::tempdir().unwrap();
+        let write = |path: &str, content: &str| {
+            let path = claude.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, content).unwrap();
+            path
+        };
+        write("projects/-work-a/before.jsonl", "");
+        // 记录留在开始这段对话的目录下，和进程现在所在的目录不一定相同。
+        let resumed = write("projects/-work/resumed.jsonl", "");
+        write(
+            "sessions/21.json",
+            r#"{"pid": 21, "sessionId": "resumed", "cwd": "/work/a"}"#,
+        );
+        write(
+            "sessions/31.json",
+            r#"{"pid": 31, "sessionId": "fresh", "cwd": "/work/a"}"#,
+        );
+        let mut api = api(&server);
+        api.claude = claude.path().into();
+
+        let found = api.transcript("S1").await.unwrap();
+        let format = TranscriptFormat::ClaudeCode;
+        assert_eq!(
+            found,
+            Some(Transcript {
+                path: resumed,
+                format
+            })
+        );
+        // 刚开始的对话还没有记录，不能拿登记里以前的那段来显示。
+        assert_eq!(api.transcript("S2").await.unwrap(), None);
     }
 
     #[test]

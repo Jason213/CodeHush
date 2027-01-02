@@ -729,7 +729,37 @@ pub(crate) fn shown_on_screen(screen: &str, conversations: &[Said]) -> Option<Pa
     }
 }
 
+/// 一个 Claude Code 进程正在谈的是哪一段对话，读它自己在 `claude`(即 `~/.claude`)下按进程号写的文件。
+///
+/// 这个文件没有公开说明。读不到，或格式变了时为空，调用方改用 cmux 的登记
+/// (见 [`active_claude_transcript`])。
+pub(crate) fn claude_session(claude: &Path, pid: u32) -> Option<String> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Process {
+        session_id: String,
+    }
+    let file = File::open(claude.join(format!("sessions/{pid}.json"))).ok()?;
+    let process: Process = serde_json::from_reader(BufReader::new(file)).ok()?;
+    Some(process.session_id)
+}
+
+/// 一段 Claude Code 对话的记录文件，还没有发过话时没有。
+///
+/// 记录按开始对话时所在的目录分开放，在别的目录下恢复时也不挪，所以各个目录都要找。
+pub(crate) fn claude_transcript(claude: &Path, session_id: &str) -> Option<PathBuf> {
+    let name = format!("{session_id}.jsonl");
+    let projects = claude.join("projects").read_dir().ok()?;
+    projects
+        .flatten()
+        .map(|project| project.path().join(&name))
+        .find(|path| path.is_file())
+}
+
 /// 从 `cmux sessions list --json` 的输出里找出一个会话当前的 Claude Code 对话记录。
+///
+/// 在 Claude Code 里换到另一段对话以后，cmux 的登记可能还停在原来那段，所以只在看不到进程，
+/// 或读不到它的会话(见 [`claude_session`])时用。
 pub(crate) fn active_claude_transcript(list: &Value, surface_id: &str) -> Option<PathBuf> {
     list["sessions"]
         .as_array()?
@@ -1253,6 +1283,16 @@ mod tests {
         assert_eq!(active_claude_transcript(&list, "BBBB"), None);
         assert_eq!(active_claude_transcript(&list, "CCCC"), None);
         assert_eq!(active_claude_transcript(&list, "DDDD"), None);
+    }
+
+    #[test]
+    fn a_claude_process_without_a_readable_session_file_is_unknown() {
+        let claude = tempfile::tempdir().unwrap();
+        std::fs::create_dir(claude.path().join("sessions")).unwrap();
+        std::fs::write(claude.path().join("sessions/21.json"), r#"{"pid": 21}"#).unwrap();
+
+        assert_eq!(claude_session(claude.path(), 21), None);
+        assert_eq!(claude_session(claude.path(), 22), None);
     }
 
     #[test]
