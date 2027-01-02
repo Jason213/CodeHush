@@ -13,8 +13,8 @@ Mac 需要 macOS 14 及以上，Apple 芯片和 Intel 都可以。安装包都�
    安装包没有经过 Apple 公证，第一次双击会被系统拦下，这时到“系统设置 > 隐私与安全性”里点“仍要打开”。也可以改用命令安装，把文件名换成你下载的那个：
 
    ```sh
-   xattr -c CodeHush-1.0.0-macos.pkg
-   sudo installer -pkg CodeHush-1.0.0-macos.pkg -target /
+   xattr -c CodeHush-1.0.1-macos.pkg
+   sudo installer -pkg CodeHush-1.0.1-macos.pkg -target /
    ```
 
 2. **手机**：Android 下载 `CodeHush-…-android-arm64.apk` 安装。iPhone 的 `CodeHush-…-ios-unsigned.ipa` 没有签名，要用自己的 Apple 账号签名后安装；不想签名就用下面的网页版。
